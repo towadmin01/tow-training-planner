@@ -169,6 +169,7 @@ select:disabled{cursor:default;background-image:none;padding-right:9px}
 .msel .nm{font-size:13.5px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .msel .pc{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mtags{display:flex!important;flex-wrap:wrap;gap:3px;margin-top:2px;white-space:normal!important;overflow:visible!important}
+.qrows{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px}.qrow{font-size:12px;white-space:nowrap}.qrow.under b,.qrow.over b{color:var(--red)}
 .mtags .mtag{display:inline-block!important;white-space:nowrap!important;overflow:visible!important}
 .mtag{font-size:10.5px;line-height:1.5;padding:0 7px;border-radius:999px;font-weight:500}
 .lcount{display:inline-block;min-width:15px;height:15px;line-height:15px;padding:0 4px;margin-left:3px;border-radius:999px;background:var(--brand);color:#fff;font-size:9.5px;font-weight:700;text-align:center;vertical-align:super}
@@ -274,6 +275,15 @@ label.ck input{width:auto;margin:0}
 .life-upcoming{border-color:#C9DCEF;background:#F7FAFE}
 .life-held{border-color:#CBE7D4;background:#F6FBF7}
 .prep{display:flex;flex-direction:column;gap:5px}
+.jbar{display:flex;flex-wrap:wrap;gap:4px;margin:2px 0}
+.jstep{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--muted);padding:3px 9px 3px 4px;border-radius:999px;background:var(--soft-2)}
+.jstep i{font-style:normal;display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;background:#fff;font-size:10px;font-weight:700;color:var(--muted)}
+.jstep.now{background:var(--mint);color:var(--brand);font-weight:700}.jstep.now i{background:var(--brand);color:#fff}
+.jstep.done{background:var(--green-bg);color:var(--green)}.jstep.done i{background:var(--green);color:#fff}
+.jsec summary{font-size:12.5px;font-weight:600}
+.jrow{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.jauto{display:inline-grid;place-items:center;width:14px;height:14px;border:1.5px solid var(--line);border-radius:3px;font-size:10px;color:#fff}.jauto.on{background:var(--green);border-color:var(--green)}
+
 .repview{display:flex;flex-direction:column;gap:6px;font-size:12.5px}.repview b{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--label)}
 .wa-btn{color:var(--green);border-color:#cfe6d6;text-decoration:none}
 .rem-list{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;overflow:hidden}
@@ -340,7 +350,7 @@ const API_URL = "https://script.google.com/macros/s/AKfycbxhFuBDIHPN0KuQqW3U40yj
   }
   async function post(body){
     if(!configured()) throw {code:"unavailable"};
-    if(body.pin==null)body.pin=SS.get("towtp.pin")||"";body.by=LS.get("towtp.name")||"";
+    if(body.pin==null)body.pin=SS.get("towtp.pin")||"";if(body.by==null)body.by=(SS.get("towtp.pin")&&SS.get("towtp.admin"))||LS.get("towtp.name")||"";
     const r=await fetch(API_URL,{method:"POST",body:JSON.stringify(body)}); // text/plain: no CORS preflight
     const j=await r.json();
     if(j.error==="unauthorized") throw {code:"invalid_argument",message:"Leadership PIN required"};
@@ -378,7 +388,7 @@ const API_URL = "https://script.google.com/macros/s/AKfycbxhFuBDIHPN0KuQqW3U40yj
   }
   const db={doc:docRef,collection:collRef};
   const user={
-    id:async()=>LS.get("towtp.name")||null,
+    id:async()=>(SS.get("towtp.pin")&&SS.get("towtp.admin"))||LS.get("towtp.name")||null,
     canEdit:async()=>!!SS.get("towtp.pin"),
     isOwner:async()=>!!SS.get("towtp.pin"),
     can:async()=>true,
@@ -414,6 +424,7 @@ const DEFAULTS={
  dueMonth:12, dueDay:17,
  v:8,
  minPerLead:3, maxPerLead:4,
+ leaders:["Church Admin"],
  staff:["Ps. Derick Wong","Ps. Jocelyn Yoong","Ps. Kenrick Kong","Ps. Kevin Ong","Ps. Marianne Chow","Ps. Melissa Lai","Ps. Michael Lia","Ps. Viven Tan","Cheah Kok Hon","Iris Yap","Jeremy Ong","Jessica Lim","Leon Wong","Mary Jane","Priscilla Chin","Siew Boon Ping","Wendy Ngo","Winnie Phang"],
  ministries:[
   {key:"levites",name:"Levites – Worship",parent:"",pic:"Ps. Kenrick Kong",picEn:"",picZh:"",team:"Worship team (musicians, vocalists, worship leaders)",freq:4,kpi:true,active:true},
@@ -551,11 +562,14 @@ const laneColor=k=>LANE_COLORS[Math.max(0,mins().findIndex(m=>m.key===baseOf(k))
 const dueDate=y=>`${y-1}-${String(S.cfg.dueMonth).padStart(2,"0")}-${String(S.cfg.dueDay).padStart(2,"0")}`;
 const dueFor=(y,k)=>(k&&S.cfg.dueExt&&S.cfg.dueExt[y+"_"+k])||dueDate(y);
 function blankTraining(k){const m=MIN(k);const u1=m?.isLead&&m.units.length===1?m.units[0]:null;return {unit:u1?u1.key:"",team:u1?u1.team:(m?.team||""),headcount:"",pic:m?.pic||"",course:"",customTitle:"",covers:"",outcome:"",date:"",start:"",end:"",venue:VENUES[0],venueDetail:"",trainerType:"Internal",trainer:"",format:FORMATS[0],cost:{},costNotes:"",delivery:{status:"Planned"}}}
-function blankPlan(k,y){const m=MIN(k);return {ministry:k,year:y,leadPlan:!!m?.isLead,pic:m?.pic||"",coPics:"",frequency:m?.isLead?QMAX():(m?.freq||4),freqReason:"",goal:"",trainings:[],status:"none"}}
+function blankPlan(k,y){const m=MIN(k);return {ministry:k,year:y,leadPlan:!!m?.isLead,pic:m?.pic||"",coPics:"",frequency:m?.isLead?m.freq:(m?.freq||4),freqReason:"",goal:"",trainings:[],status:"none"}}
 
 
 /* ---- lead groups: one plan per ministry lead, shared 3–4 trainings across all their teams ---- */
 const QMIN=()=>Number(S.cfg.minPerLead)||3, QMAX=()=>Number(S.cfg.maxPerLead)||4;
+const mOfT=(t,k)=>{const u=MIN(t.unit||k);return u?.base||u?.key||k};
+function quotaRows(g,trainings){return g.ministries.map(m=>({m,n:(trainings||[]).filter(t=>mOfT(t)===m.key&&t.delivery?.status!=="Cancelled").length,need:m.kpi!==false}))}
+const quotaMax=g=>QMAX()*g.ministries.length;
 const slug=s=>String(s||"").toLowerCase().replace(/[^a-z0-9]/g,"");
 const initials=n=>String(n||"?").replace(/^Ps\.\s*/,"").split(/\s+/).filter(Boolean).map(w=>w[0]).join("").slice(0,2).toUpperCase();
 const leadSort=(a,b)=>(/^Ps\./.test(b.name)-/^Ps\./.test(a.name))||a.name.localeCompare(b.name);
@@ -566,7 +580,7 @@ function allLeads(){
     if(!map.has(key)) map.set(key,{key,isLead:true,name:lead||`${m.name} (no lead set)`,pic:lead,ministries:[],units:[],kpi:false,active:false});
     const g=map.get(key); g.ministries.push(m); g.units.push(...unitsOf(m).filter(u=>m.active!==false)); if(m.kpi!==false&&m.active!==false)g.kpi=true; if(m.active!==false)g.active=true;
   });
-  return [...map.values()].map(g=>Object.assign(g,{freq:QMAX(),short:initials(g.name),team:"",ministries:g.ministries.filter(m=>m.active!==false).length?g.ministries.filter(m=>m.active!==false):g.ministries})).sort(leadSort);
+  return [...map.values()].map(g=>Object.assign(g,{freq:QMAX()*(g.ministries.filter(m=>m.active!==false).length||g.ministries.length),short:initials(g.name),team:"",ministries:g.ministries.filter(m=>m.active!==false).length?g.ministries.filter(m=>m.active!==false):g.ministries})).sort(leadSort);
 }
 const orderedLeads=(activeOnly=true)=>allLeads().filter(g=>!activeOnly||g.active);
 const leadOfUnit=k=>allLeads().find(g=>g.units.some(u=>u.key===k));
@@ -578,14 +592,11 @@ const cntHtml=g=>g&&g.isLead&&g.ministries.length>1?`<sup class="lcount" title="
 function suggestFor(k){
   const m=MIN(k); if(!m) return [];
   if(!m.isLead) return (SUG[baseOf(k)]||[]).map(([date,start,end,code,team])=>({date,start,end,code,team,unit:""}));
-  let all=[];
-  m.ministries.forEach(mn=>{const us=unitsOf(mn);(SUG[mn.key]||[]).forEach(([date,start,end,code,team],i)=>all.push({date,start,end,code,team,unit:us[i%us.length]?.key||""}))});
-  all.sort((a,b)=>a.date.localeCompare(b.date));
-  const pick=[],used=new Set(),max=QMAX();
-  for(let q=0;q<max;q++){const a=Math.floor(q*12/max),b=Math.floor((q+1)*12/max)-1;const c=all.find((s,i)=>!used.has(i)&&pd(s.date).getMonth()>=a&&pd(s.date).getMonth()<=b&&!pick.some(p=>weekendKey(p.date)===weekendKey(s.date)));if(c){used.add(all.indexOf(c));pick.push(c)}}
+  const pick=[];
+  m.ministries.forEach(mn=>{const us=unitsOf(mn);(SUG[mn.key]||[]).slice(0,QMAX()).forEach(([date,start,end,code,team],i)=>pick.push({date,start,end,code,team,unit:us[i%us.length]?.key||""}))});
   return pick.sort((a,b)=>a.date.localeCompare(b.date));
 }
-function planDueText(lead,y,k){return `Hi ${lead},\n\nFriendly reminder: please submit your *${y} ministry training plan* (${QMIN()}-${QMAX()} trainings, shared across all your ministries and teams) in the Ministry Training Planner by *${fmtLong(dueFor(y,k))}*.\n\nThank you!`}
+function planDueText(lead,y,k){return `Hi ${lead},\n\nFriendly reminder: please submit your *${y} ministry training plan* (${QMIN()}-${QMAX()} trainings for each ministry you lead) in the Ministry Training Planner by *${fmtLong(dueFor(y,k))}*.\n\nThank you!`}
 
 /* ================= Workflow ================= */
 const WF={none:["Not started","none"],draft:["Draft","draft"],review:["Awaiting review","sub"],edit_requested:["Edit requested","draft"],changes:["Changes requested","bad"],reopened:["Open for edits","draft"],pic_review:["Awaiting PIC acceptance","sub"],meeting:["Meeting needed","bad"],approved:["Approved","ok"]};
@@ -628,7 +639,7 @@ function diffPlan(a,b,k){
   }
   return out;
 }
-function logEntry(action,note,changes){return {at:nowIso(),by:S.uid||null,role:S.isAdmin?"Leadership":"PIC",action,note:note||"",changes:changes||[]}}
+function logEntry(action,note,changes){return {at:nowIso(),by:S.uid||null,role:S.isAdmin?"Leadership":"Ministry lead",action,note:note||"",changes:changes||[]}}
 const withLog=(p,e)=>[...((p&&p.log)||[]),e].slice(-300);
 
 /* ================= Checks ================= */
@@ -637,9 +648,28 @@ function allEntries(y){
   for(const [id,p] of Object.entries(S.plans)){ if(p.year!==y||!MIN(p.ministry))continue; (p.trainings||[]).forEach((t,i)=>{ if(t.date&&t.delivery?.status!=="Cancelled") {const kk=t.unit||p.ministry;if(MIN(kk))out.push({id,k:kk,i,t,p,key:id+"#"+i})} }) }
   return out.sort((a,b)=>a.t.date.localeCompare(b.t.date)||a.k.localeCompare(b.k));
 }
-function occupancy(y){const occ={};allEntries(y).forEach(e=>{const w=weekendKey(e.t.date);(occ[w]=occ[w]||[]).push({k:e.k,date:e.t.date,key:e.key})});return occ}
-const canShare=(a,b,da,db)=>sameBase(a,b)||(techPair(baseOf(a),baseOf(b))&&da!==db);
-const weekendFree=(occ,k,date,selfKey)=>(occ[weekendKey(date)]||[]).filter(x=>x.key!==selfKey).every(x=>canShare(k,x.k,date,x.date));
+/* ---- clashes: same date + overlapping time (7am–10pm), cleared when attendee lists share no one ---- */
+const DAY_START=7*60, DAY_END=22*60;
+const tmin=s=>{const m=/^(\d{1,2}):(\d{2})/.exec(String(s||""));return m?(+m[1])*60+(+m[2]):null};
+const tstr=n=>`${String(Math.floor(n/60)).padStart(2,"0")}:${String(n%60).padStart(2,"0")}`;
+const tspan=t=>{let a=tmin(t.start),b=tmin(t.end);if(a==null)a=9*60;if(b==null||b<=a)b=a+180;return [a,b]};
+const tOverlap=(x,y)=>{const [a1,b1]=tspan(x),[a2,b2]=tspan(y);return a1<b2&&a2<b1};
+const timeTxt=t=>`${fmtTime(t.start)||"?"}${t.end?"–"+fmtTime(t.end):""}`;
+const people=t=>String(t.people||"").split(/[,;\n]+/).map(s=>s.trim()).filter(Boolean);
+const normName=s=>String(s).toLowerCase().replace(/^(ps|pastor|bro|sis|mr|ms|mrs|dr)\.?\s+/,"").replace(/[^a-z0-9一-鿿]/g,"");
+function sharedPeople(a,b){const B=new Set(people(b).map(normName));return people(a).filter(n=>B.has(normName(n)))}
+/* how two trainings relate: null = no issue; ok = same time, different people; people / time = clash */
+function relation(a,b){
+  if(!a.t.date||a.t.date!==b.t.date||!tOverlap(a.t,b.t)) return null;
+  const pa=people(a.t),pb=people(b.t);
+  if(pa.length&&pb.length){const sh=sharedPeople(a.t,b.t);return sh.length?{kind:"people",names:sh}:{kind:"ok"}}
+  if(sameBase(a.k,b.k)) return {kind:"ok",same:true};
+  return {kind:"time"};
+}
+const isClash=r=>!!r&&(r.kind==="people"||r.kind==="time");
+function occupancy(y){return allEntries(y).map(e=>({k:e.k,key:e.key,id:e.id,i:e.i,t:Object.assign({},e.t)}))}
+const weekendFree=(occ,k,date,selfKey)=>true;
+const canShare=()=>true;
 function dayOk(date,k,y){
   const d=pd(date);
   if(d.getFullYear()!==y||d.getMonth()===11||d.getDay()===5) return false;
@@ -647,25 +677,48 @@ function dayOk(date,k,y){
   return !holidays(y).some(([hd])=>Math.abs(Math.round((pd(hd)-d)/864e5))<=2);
 }
 function secondSunday(y,m){const d=new Date(y,m,1);d.setDate(1+((7-d.getDay())%7)+7);return iso(d)}
-function suggestDate(e,occ,y){
-  const base=pd(e.t.date), q=Math.floor(base.getMonth()/3), cands=[];
-  if(baseOf(e.k)==="ya"&&isSecondSunday(e.t.date)){for(let n=1;n<=4;n++)for(const s of [1,-1]){const m=base.getMonth()+s*n;if(m>=0&&m<12)cands.push(secondSunday(y,m))}}
-  else for(let n=1;n<=10;n++)for(const s of [1,-1]){const d=new Date(base);d.setDate(d.getDate()+s*n*7);cands.push(iso(d))}
-  for(const sameQ of [true,false]) for(const c of cands){ if(sameQ&&Math.floor(pd(c).getMonth()/3)!==q)continue; if(dayOk(c,e.k,y)&&weekendFree(occ,e.k,c,e.key))return c; }
+const serviceOk=(date,a,b)=>{const dw=pd(date).getDay();if(dw===6&&b>19*60)return false;if(dw===0&&a<11*60+30)return false;if(dw>=1&&dw<=5&&a<18*60&&false)return false;return true};
+function freeSlot(e,occ,date,pref){
+  const [a0,b0]=tspan(e.t),dur=b0-a0,cands=[];
+  for(let s=DAY_START;s+dur<=DAY_END;s+=30)cands.push(s);
+  cands.sort((x,y)=>Math.abs(x-pref)-Math.abs(y-pref));
+  for(const s of cands){ if(!serviceOk(date,s,s+dur))continue;
+    const t={...e.t,date,start:tstr(s),end:tstr(s+dur)};
+    if(occ.every(o=>o.key===e.key||!isClash(relation({k:e.k,t},o)))) return {date,start:t.start,end:t.end};
+  }
   return null;
 }
+/* resolution: same day at another time first, then the nearest suitable date at the same time */
+function suggestSlot(e,occ,y){
+  const [a0]=tspan(e.t), base=pd(e.t.date), q=Math.floor(base.getMonth()/3);
+  const same=freeSlot(e,occ,e.t.date,a0); if(same) return {...same,sameDay:true};
+  const cands=[];
+  if(baseOf(e.k)==="ya"&&isSecondSunday(e.t.date)){for(let n=1;n<=4;n++)for(const s of [1,-1]){const m=base.getMonth()+s*n;if(m>=0&&m<12)cands.push(secondSunday(y,m))}}
+  else for(let n=1;n<=10;n++)for(const s of [1,-1]){const d=new Date(base);d.setDate(d.getDate()+s*n*7);cands.push(iso(d))}
+  for(const sameQ of [true,false]) for(const c of cands){ if(sameQ&&Math.floor(pd(c).getMonth()/3)!==q)continue; if(!dayOk(c,e.k,y))continue; const f=freeSlot(e,occ,c,a0); if(f)return f; }
+  return null;
+}
+function suggestDate(e,occ,y){const s=suggestSlot(e,Array.isArray(occ)?occ:occupancy(y),y);return s?s.date:null}
+const slotTxt=s=>`${fmtDate(s.date)}, ${fmtTime(s.start)}–${fmtTime(s.end)}`;
 function checksFor(k,t,year,idx,form){
   const planKey=k; k=t.unit||k;
   const res=[]; if(!t.date) return res;
-  const d=pd(t.date), dow=d.getDay();
+  const d=pd(t.date), dow=d.getDay(), selfKey=docId(year,planKey)+"#"+idx, me={k,t};
   if(d.getFullYear()!==year) res.push(["bad",`This date is not in ${year}.`]);
+  const [a,b]=tspan(t);
+  if(t.start&&a<DAY_START||t.end&&b>DAY_END) res.push(["warn","Trainings should run between 7am and 10pm."]);
+  let sug;
+  const getSug=()=>sug!==undefined?sug:(sug=suggestSlot({k,t,key:selfKey},occupancy(year).filter(o=>o.key!==selfKey),year));
   for(const o of allEntries(year)){
-    if(o.k===k||sameBase(o.k,k)||weekendKey(o.t.date)!==weekendKey(t.date)) continue;
-    const who=`${minName(o.k)} Training #${o.i+1} (${fmtDate(o.t.date)})`;
-    if(techPair(baseOf(k),baseOf(o.k))&&o.t.date!==t.date) res.push(["info",`Shared Levites tech weekend with ${who}. Allowed, since the teams train on different days.`]);
-    else{const sg=suggestDate({k,t,key:docId(year,planKey)+"#"+idx},occupancy(year),year);res.push(["bad",`Clash: ${who} is already on this ${o.t.date===t.date?"date":"weekend"}.${sg?` Nearest free weekend: ${fmtDate(sg)}.`:""}`])}
+    if(o.key===selfKey||o.id===docId(year,planKey)||o.t.date!==t.date) continue;
+    const who=`${minName(o.k)} Training #${o.i+1} (${timeTxt(o.t)})`, r=relation(me,o);
+    if(!r){res.push(["info",`Same day as ${who}. Times don't overlap, so it's fine.`]);continue}
+    if(r.kind==="ok"){res.push(["info",r.same?`Same time as ${who}, same ministry's other team. Allowed.`:`Same time as ${who}, but no one is on both attendee lists. Allowed.`]);continue}
+    const s=getSug(), fix=s?` Suggested: ${s.sameDay?"same day, ":""}${slotTxt(s)}.`:"";
+    if(r.kind==="people") res.push(["bad",`Not allowed: ${r.names.join(", ")} ${r.names.length>1?"are":"is"} also in ${who} at the same time. Change the time or the attendees.${fix}`,"people"]);
+    else res.push(["bad",`Time clash with ${who}.${fix} If the two trainings have different people, list the attendees on both to clear this.`]);
   }
-  form?.trainings.forEach((x,j)=>{if(j!==idx&&x.date&&weekendKey(x.date)===weekendKey(t.date)&&true)res.push(["warn",`Training #${j+1} of this plan is on the same weekend.`])});
+  form?.trainings.forEach((x,j)=>{if(j!==idx&&x.date===t.date&&tOverlap(x,t))res.push(["warn",`Training #${j+1} of this plan is at the same time.`])});
   if(dow===5) res.push(["warn","Friday night is Prayer Meeting (8:30pm)."]);
   if(isSecondSunday(t.date)&&baseOf(k)!=="ya"&&baseOf(k)!=="bm") res.push(["warn","2nd Sunday: BM Connect and Young Adults meet that day."]);
   if(dow===6&&t.end&&t.end>"19:00") res.push(["warn","Runs into the Chinese Service (Sat 7:30pm)."]);
@@ -684,7 +737,7 @@ function periods(f){
 }
 const spreadWord=f=>({1:"once this year",2:"one every 6 months",3:"one every 4 months",4:"one every quarter",6:"one every 2 months",12:"one every month"}[Number(f)]||`evenly through the year`);
 function spreadIssues(p){
-  const ts=(p.trainings||[]).filter(t=>t.date&&t.delivery?.status!=="Cancelled"), ps=periods(p.leadPlan?Math.min(QMAX(),Math.max(QMIN(),ts.length)):p.frequency);
+  const ts=(p.trainings||[]).filter(t=>t.date&&t.delivery?.status!=="Cancelled"), ps=periods(p.leadPlan?Math.min(4,Math.max(QMIN(),ts.length)):p.frequency);
   if(!ps.length||!ts.length) return [];
   return ps.filter(r=>!ts.some(t=>{const m=pd(t.date).getMonth();return m>=r.a&&m<=r.b})).map(r=>r.name);
 }
@@ -710,7 +763,53 @@ function life(t,code){
   return {k:"unfulfilled",label:"Unfulfilled",cls:"bad",auto:true,past};
 }
 const lifePill=l=>`<span class="pill ${l.cls}">${esc(l.label)}</span>`;
-const PREP=[["venue","Venue booked (Space & Events Portal)"],["trainer","Trainer / speaker confirmed"],["invite","Invites sent to the team"],["materials","Materials & equipment ready"],["meals","Meals / refreshments arranged"]];
+const PREP=[["venue","Venue booked (Space & Events Portal)"],["trainer","Trainer / speaker confirmed"],["materials","Materials & equipment ready"],["meals","Meals / refreshments arranged (or not needed)"],["invite","Invite sent to the team"],["rsvp","RSVP reminder sent"],["daybefore","Day-before reminder sent"],["thanks","Thank-you & feedback message sent"]];
+/* per-training journey: Prepare → Register → Run → Reflect → Closed. Only small ticks are stored (t.prep). */
+const STAGES=[
+  ["Prepare",[["venue"],["trainer"],["materials"],["meals"]]],
+  ["Register",[["invite","invite"],["rsvp","rsvp"],["roster",null,"Confirmed attendees entered"]]],
+  ["Run",[["daybefore","daybefore"],["held",null,"Training held & attendance recorded"]]],
+  ["Reflect",[["thanks","thanks"],["report",null,"Short reflection report submitted"]]]];
+const prepLabel=k=>PREP.find(x=>x[0]===k)?.[1]||k;
+function stepDone(t,key){const d=t.delivery||{};
+  if(key==="roster") return people(t).length>0;
+  if(key==="held") return d.status==="Held";
+  if(key==="report") return d.status==="Held"&&!!d.reportedAt;
+  return !!(t.prep||{})[key];}
+function journeyOf(t){
+  const d=t.delivery||{};
+  if(d.status==="Cancelled") return {closed:true,cancelled:true,cur:4,stages:[]};
+  const stages=STAGES.map(([name,items])=>({name,items,done:items.filter(([k])=>stepDone(t,k)).length}));
+  const closed=d.status==="Held"&&!!d.reportedAt;
+  let cur=stages.findIndex(s=>s.done<s.items.length); if(cur<0||closed) cur=closed?4:cur<0?3:cur;
+  return {closed,cur,stages};
+}
+function journeyText(kind,k,t,i){
+  const what=`${minName(t.unit||k)} Training${courseLabel(k,t)?`: ${courseLabel(k,t).replace(/^\w+\d+ – /,"")}`:""}`;
+  const when=t.date?`${DOWL[pd(t.date).getDay()]}, ${fmtLong(t.date)}${t.start?`, ${fmtTime(t.start)}${t.end?"-"+fmtTime(t.end):""}`:""}`:"";
+  const venue=[t.venue,t.venueDetail].filter(Boolean).join(" - "), rs=t.date?fmtLong(addDays(t.date,-7)):"";
+  if(kind==="invite") return inviteText(k,t,i);
+  if(kind==="rsvp") return `Hi all 👋\n\nGentle reminder to RSVP for *${what}* on *${when}*${venue?` at ${venue}`:""}.\n\nPlease reply to ${t.pic||"me"} by *${rs}* so we can prepare. Thank you!`;
+  if(kind==="daybefore") return `Hi all 👋\n\nSee you tomorrow for *${what}*!\n🗓 ${when}${venue?`\n📍 ${venue}`:""}${t.trainer?`\n🎤 ${t.trainer}`:""}\n\nPlease be on time. Thank you and God bless!`;
+  return `Thank you everyone for joining *${what}* 🙏\n\nTo help us improve, please reply with:\n1. One thing you learnt\n2. One thing we could do better next time\n\nGod bless!`;
+}
+function journeyHtml(t,i,code,L){
+  if(!isLive(code)||["unfulfilled","request","nodate"].includes(L.k)) return "";
+  const k=S.key, j=journeyOf(t), can=S.canWrite, id=n=>`t${i}-${n}`;
+  if(j.cancelled) return "";
+  const bar=`<div class="jbar">${STAGES.map(([n],x)=>`<span class="jstep ${j.cur>x?"done":j.cur===x?"now":""}"><i>${j.cur>x?"✓":x+1}</i>${n}</span>`).join("")}<span class="jstep end ${j.closed?"done":""}"><i>${j.closed?"✓":"5"}</i>Closed</span></div>`;
+  if(j.closed) return bar+`<div class="note ok small"><b>Case closed.</b> Held ${esc(fmtDate(t.delivery.heldOn||t.date))}, reflection submitted ${esc(fmtStamp(t.delivery.reportedAt))}.${(t.prep||{}).thanks?"":` ${waLink(journeyText("thanks",k,t,i),"Send thank-you")}`}</div>`;
+  const secs=j.stages.map((s,x)=>{
+    const rows=s.items.map(([key,wa,lbl])=>{const done=stepDone(t,key),manual=!lbl;
+      const box=manual?`<input type="checkbox" data-prep="${i}" data-pk="${key}" ${done?"checked":""} ${can?"":"disabled"}>`:`<span class="jauto ${done?"on":""}">${done?"✓":""}</span>`;
+      return `<div class="jrow"><label class="ck">${box} ${esc(lbl||prepLabel(key))}</label>${wa&&can?waLink(journeyText(wa,k,t,i),"WhatsApp draft"):""}</div>`}).join("");
+    let extra="";
+    if(s.name==="Register"&&can) extra=`<div class="grid" style="margin-top:4px"><label class="f span-all">Confirmed attendees (names, separated by commas)<textarea id="${id("lp")}" rows="2" placeholder="Type the names as people RSVP, e.g. John Tan, Mary Lim">${esc(t.people||"")}</textarea></label><div class="span-all row"><button class="btn small" type="button" data-ppl="${i}">Save attendees</button><span class="small muted">${people(t).length} confirmed · RSVP by ${esc(t.date?fmtDate(addDays(t.date,-7)):"-")}. Names on another ministry's training at the same time are blocked.</span></div></div>${t.regLink?`<div class="small">Sign-up form: <a href="${esc(t.regLink)}" target="_blank" rel="noopener">${esc(t.regLink)}</a></div>`:""}`;
+    if(s.name==="Run"&&!stepDone(t,"held")) extra=`<div class="small muted">On the day, open the report below to mark it held and record attendance.</div>`;
+    if(s.name==="Reflect"&&!stepDone(t,"held")) extra=`<div class="small muted">Opens after the training is held.</div>`;
+    return `<details class="plain jsec" ${x===j.cur?"open":""}><summary>${x+1}. ${s.name} <span class="muted">(${s.done}/${s.items.length})</span>${s.done===s.items.length?' <span class="pill ok">Done</span>':""}</summary><div class="prep" style="margin-top:6px">${rows}${extra}</div></details>`}).join("");
+  return bar+secs;
+}
 const waLink=(text,label)=>`<a class="btn small wa-btn" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">${esc(label)}</a>`;
 function reminderText(k,p,t,i,L){
   const lead=(p&&p.pic)||MIN(k)?.pic||"", what=`${minName(t.unit||k)} Training #${i+1}${courseLabel(k,t)?` (${courseLabel(k,t).replace(/^\w+\d+ – /,"")})`:""}`;
@@ -723,21 +822,19 @@ function reportView(d){return `<div class="repview">${d.feedback?`<div><b>Summar
 function lifePanel(t,i,code,L){
   const id=n=>`t${i}-${n}`, k=S.key, d=t.delivery||{}, can=S.canWrite, p=S.plans[curId()];
   if(!isLive(code)&&!["held","cancelled","unfulfilled"].includes(L.k)) return `<div class="life"><div class="small muted">Reminders, the post-training report and date changes start once the plan is approved.</div></div>`;
-  let h=`<div class="life life-${L.k}"><div class="row spread"><b class="small" style="color:var(--brand)">Status & follow-up</b>${t.date?lifePill(L):""}</div>`;
+  let h=`<div class="life life-${L.k}"><div class="row spread"><b class="small" style="color:var(--brand)">Training journey</b>${t.date?lifePill(L):""}</div>`;
   if(t.originalDate&&t.originalDate!==t.date) h+=`<div class="small muted">Rescheduled from ${esc(fmtDate(t.originalDate))}${t.rescheduled>1?` (${t.rescheduled} times)`:""}.</div>`;
   if(t.extendedTo&&!["held","cancelled"].includes(L.k)) h+=`<div class="small muted">Report extension approved until ${esc(fmtDate(t.extendedTo))}.</div>`;
   if(t.request){const r=t.request;
     h+=`<div class="note warn"><b>${r.type==="change"?"Date change requested":"Extension requested"}:</b> ${r.type==="change"?`move to ${esc(fmtDate(r.newDate))}`:`send report by ${esc(fmtDate(r.newDate))}`}. ${esc(r.reason||"")}</div>`;
     h+=S.isAdmin?`<div class="row"><button class="btn good small" type="button" data-req="approve" data-i="${i}">Approve</button><button class="btn warn small" type="button" data-req="decline" data-i="${i}">Decline</button></div>`:`<div class="small muted">Waiting for leadership to approve.</div>`;
   }
-  if(L.k==="upcoming"||L.k==="planned"){const pr=t.prep||{}, done=PREP.filter(([pk])=>pr[pk]).length;
-    h+=`<div class="small muted">${L.k==="upcoming"?"Coming up soon. Tick off what's ready":"Preparation checklist"} (${done}/${PREP.length}):</div><div class="prep">${PREP.map(([pk,pl])=>`<label class="ck"><input type="checkbox" data-prep="${i}" data-pk="${pk}" ${pr[pk]?"checked":""} ${can?"":"disabled"}> ${pl}</label>`).join("")}</div>`;
-  }
+  h+=journeyHtml(t,i,code,L);
   const showReport=["due","overdue","unfulfilled","held"].includes(L.k)||(L.k==="upcoming"&&L.days===0);
   if(showReport&&can&&d.status!=="Unfulfilled"){
     if(L.k==="overdue") h+=`<div class="note bad">The report is overdue. Submit it now, or ask leadership for an extension or a new date. After ${esc(fmtDate(L.deadline))} this training is marked Unfulfilled.</div>`;
     if(L.k==="unfulfilled") h+=`<div class="note bad">No report was received within ${GRACE_DAYS} days, so this training is marked Unfulfilled. You can still send a late report.</div>`;
-    h+=`<details class="plain" ${L.k!=="held"?"open":""}><summary>${L.k==="held"?"View or edit the post-training report":"Post-training report"}</summary><div class="grid" style="margin-top:8px">
+    h+=`<details class="plain" ${L.k!=="held"?"open":""}><summary>${L.k==="held"?"View or edit the reflection report":"Mark held & reflection report"}</summary><div class="grid" style="margin-top:8px">
       <label class="f">Outcome<select id="${id("ds")}">${["Held","Cancelled"].map(o=>`<option ${(d.status||"Held")===o?"selected":""}>${o}</option>`).join("")}</select></label>
       <label class="f">Date held<input id="${id("dh")}" type="date" value="${esc(d.heldOn||t.date||"")}"></label>
       <label class="f">Attendance<input id="${id("da")}" type="number" min="0" value="${esc(d.attendance??"")}"></label>
@@ -851,7 +948,7 @@ function inviteText(k,t,i){
 function picNoticeText(k,y,code,r){
   const p=S.plans[docId(y,k)]||{}, who=p.pic||MIN(k)?.pic||"";
   const next={approved:"view the approved plan and send the invites to your team",changes:"update the plan and submit it again",reopened:"make your edits and submit it again",pic_review:"review the changes, then accept them or request a discussion",meeting:"arrange a meeting with leadership to discuss the plan"}[code]||"view the plan";
-  return [`Hi ${who},`,"",`Leadership has reviewed ${MIN(k)?.isLead?`your ${y} ministry training plan`:`the ${y} ${minName(k)} training plan`}.`,`Status: *${WF[code][0]}*`,r?.comment?`Comment: ${r.comment}`:"","",`Please open the Ministry Training Planner to ${next}.`,"Thank you!"].filter((l,i,a)=>l!==""||a[i-1]!=="").join("\n");
+  return [`Hi ${who},`,"",`${Object.values(S.plans[docId(y,k)]?.lowReq||{}).filter(r=>r.ask&&r.status&&r.status!=="pending").map(r=>`Fewer trainings for ${r.name}: ${r.status==="approved"?"approved":"not approved, please add more"}${r.note?` (${r.note})`:""}.\n`).join("")}Leadership has reviewed ${MIN(k)?.isLead?`your ${y} ministry training plan`:`the ${y} ${minName(k)} training plan`}.`,`Status: *${WF[code][0]}*`,r?.comment?`Comment: ${r.comment}`:"","",`Please open the Ministry Training Planner to ${next}.`,"Thank you!"].filter((l,i,a)=>l!==""||a[i-1]!=="").join("\n");
 }
 function waBox(id,text,title){
   return `<div class="wa"><div class="row spread"><b class="small" style="color:var(--green)">${esc(title)}</b>
@@ -881,7 +978,7 @@ function pageHead(title,text){return `<div class="pagehead"><h2>${esc(title)}</h
 function renderForm(){
   const v=$("#view-form");
   const yearOpts=S.cfg.years.map(y=>`<option value="${y}" ${y===S.year?"selected":""}>${y}</option>`).join("");
-  let html=pageHead("Yearly Ministry Training Plan",`Each ministry lead plans ${QMIN()}–${QMAX()} trainings a year, shared across all the ministries and teams they lead, ideally ${spreadWord(QMAX())}, on weekends that don't clash with other ministries. Submit your plan by <b>${esc(fmtLong(dueFor(S.year,S.key)))}</b>${S.cfg.dueExt?.[S.year+"_"+S.key]?" (extended)":""}. Your delivery counts toward your yearly KPI (Ministry Training, 10 points).`);
+  let html=pageHead("Yearly Ministry Training Plan",`Each ministry plans ${QMIN()}–${QMAX()} trainings a year, ideally ${spreadWord(QMAX())}. Leads with more than one ministry fill in one plan and choose the ministry and team for each training. Ministries may share a date as long as the times or people don't overlap. Submit your plan by <b>${esc(fmtLong(dueFor(S.year,S.key)))}</b>${S.cfg.dueExt?.[S.year+"_"+S.key]?" (extended)":""}. Your delivery counts toward your yearly KPI (Ministry Training, 10 points).`);
   if(!S.canWrite) html+=`<div class="note warn">You can view plans but not save them.</div>`;
   const pickBody=`<div class="grid">${pickerHtml()}<label class="f">Plan year<select id="sel-year">${yearOpts}</select></label></div>
     <div class="paper"><span class="pi">${ICON.print}</span><span class="pt"><b>Prefer paper?</b>Print the form, fill it in by hand and hand it to the church office.</span>
@@ -899,6 +996,10 @@ function renderForm(){
       <label class="f">Co-PICs / helpers<input id="p-copics" data-p="coPics" value="${esc(f.coPics)}" placeholder="e.g. team PICs who help coordinate" ${ro}></label>
       <div class="span-all"><span class="f" style="display:block;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--label)">Ministries & teams you lead</span><div class="chips">${m.units.map(u=>`<span class="chip">${esc(u.name)}${u.pic&&u.pic!==m.pic?` · ${esc(u.pic)}`:""}</span>`).join("")}</div></div>
       <div class="span-all note small" id="quota"></div>
+      <div class="span-all stack" id="lowreq" style="gap:8px">${m.ministries.filter(x=>x.kpi!==false).map(x=>{const r=(f.lowReq||{})[x.key]||{};return `<div class="lowreq note small" data-lrbox="${x.key}" hidden>
+        <label class="ck"><input type="checkbox" data-lr="${x.key}" ${r.ask?"checked":""} ${ro}> Ask leadership to approve fewer than ${QMIN()} trainings for <b>${esc(x.name)}</b></label>
+        <label class="f" ${r.ask?"":"hidden"} data-lrw="${x.key}">Justification<span class="req">*</span><textarea id="lr-${x.key}" data-lrr="${x.key}" rows="2" placeholder="Why fewer trainings this year? e.g. team is new and small; joint training with another ministry" ${ro}>${esc(r.reason||"")}</textarea></label>
+        ${r.ask&&r.status?`<div>${r.status==="approved"?`<span class="pill ok">Approved by leadership</span>`:r.status==="declined"?`<span class="pill bad">Declined. Please add more trainings.</span>`:""}${r.note?` <span class="muted">${esc(r.note)}</span>`:""}</div>`:r.ask&&saved?.firstSubmittedAt?`<span class="pill sub">Waiting for leadership</span>`:""}</div>`}).join("")}</div>
       <label class="f span-all">Main training goal for the year<textarea id="p-goal" data-p="goal" placeholder="What should your teams be able to do better by year end?" ${ro}>${esc(f.goal)}</textarea></label>
     </div>
     <div class="note info small" id="spreadnote"></div>
@@ -920,7 +1021,7 @@ function renderForm(){
   // trainings
   html+=`<div class="stephead"><span class="stepnum">3</span><b>Trainings</b><div class="row"><button class="btn small ghost" type="button" id="btn-expand">Expand all</button><button class="btn small ghost" type="button" id="btn-collapse">Collapse all</button></div></div><div class="step3">`;
   f.trainings.forEach((t,i)=>{html+=trainingSec(t,i,ro,code)});
-  html+=`<div class="row">${ed&&!(m.isLead&&f.trainings.length>=QMAX())?`<button class="btn" id="btn-add" type="button">+ Add Training #${f.trainings.length+1}</button>`:ed&&m.isLead?`<span class="small muted">Maximum of ${QMAX()} trainings reached.</span>`:""}<span class="muted small" id="countnote"></span></div></div>`;
+  html+=`<div class="row">${ed&&!(m.isLead&&f.trainings.length>=quotaMax(m))?`<button class="btn" id="btn-add" type="button">+ Add Training #${f.trainings.length+1}</button>`:ed&&m.isLead?`<span class="small muted">Every ministry has its maximum of ${QMAX()} trainings.</span>`:""}<span class="muted small" id="countnote"></span></div></div>`;
   html+=historyBlock(saved);
   html+=`<datalist id="staff-list">${S.cfg.staff.map(s=>`<option value="${esc(s.replace(/\s*\(.*\)$/,""))}">`).join("")}</datalist>`;
   v.innerHTML=html;
@@ -935,6 +1036,7 @@ function statusPanel(code,saved,rv){
       ${code==="edit_requested"?`<div class="note warn"><b>Edit requested:</b> ${esc(saved.editRequest?.reason||"")}</div>`:""}
       ${code==="meeting"?`<div class="note bad"><b>PIC asked to discuss:</b> ${esc(saved.picResponse?.note||"")} Arrange a meeting, then approve or edit the plan.</div>`:""}
       ${code==="pic_review"?`<div class="note info">Waiting for the PIC to accept your edits.</div>`:""}
+      ${Object.entries(saved?.lowReq||{}).filter(([,r])=>r.ask).map(([mk,r])=>`<div class="note ${r.status==="approved"?"ok":r.status==="declined"?"bad":"warn"} small"><b>Fewer trainings requested: ${esc(r.name||minName(mk))}</b> (${r.n} instead of ${QMIN()})<div>${esc(r.reason||"")}</div><div class="row" style="margin-top:6px">${r.status==="approved"?`<span class="pill ok">Approved</span>`:r.status==="declined"?`<span class="pill bad">Declined</span>`:`<span class="pill sub">Waiting for your decision</span>`}<button class="btn small good" type="button" data-lowdec="${mk}" data-dec="approved">Approve</button><button class="btn small warn" type="button" data-lowdec="${mk}" data-dec="declined">Decline</button></div></div>`).join("")}
       <label class="f">Comment to the ministry lead<textarea id="lead-comment" placeholder="Feedback, reasons for changes, or what to fix">${esc(S.leadComment||"")}</textarea></label>
       ${S.leaderEdit?`<div class="note warn">You are editing this plan as leadership. Make your changes below, then use <b>Save & Send to PIC</b>. Every change is recorded.</div>`:
       `<div class="row">
@@ -972,13 +1074,14 @@ function trainingSec(t,i,ro,code){
   const canReport=S.canWrite&&["approved","pic_review","meeting","edit_requested"].includes(code);
   const body=`
     <div class="grid">
-      ${lead?`<label class="f span-all">Team<span class="req">*</span><select id="${id("unit")}" data-t="${i}" data-k="unit" ${ro}><option value="">Choose the ministry team…</option>${lead.units.map(u=>`<option value="${u.key}" ${t.unit===u.key?"selected":""}>${esc(u.name)}${u.pic&&u.pic!==lead.pic?` · ${esc(u.pic)}`:""}</option>`).join("")}</select></label>`:""}
+      ${lead?`<label class="f span-all">Ministry & team<span class="req">*</span><select id="${id("unit")}" data-t="${i}" data-k="unit" ${ro}><option value="">Choose the ministry & team…</option>${lead.units.map(u=>`<option value="${u.key}" ${t.unit===u.key?"selected":""}>${esc(u.name)}${u.pic&&u.pic!==lead.pic?` · ${esc(u.pic)}`:""}</option>`).join("")}</select></label>`:""}
       <label class="f span-all">Course<span class="req">*</span><select id="${id("course")}" data-t="${i}" data-k="course" ${ro}>${cOpts}</select></label>
       <label class="f span-all" id="${id("ctw")}" ${t.course==="custom"?"":"hidden"}>Course title<span class="req">*</span><input id="${id("ct")}" data-t="${i}" data-k="customTitle" value="${esc(t.customTitle)}" ${ro}></label>
       ${c?`<div class="span-all small muted">Suggested trainer: ${esc(c.by)}</div>`:""}
       <label class="f">Team(s) to be trained<span class="req">*</span><input id="${id("team")}" data-t="${i}" data-k="team" value="${esc(t.team)}" ${ro}></label>
       <label class="f">Expected headcount<input id="${id("hc")}" data-t="${i}" data-k="headcount" type="number" min="0" value="${esc(t.headcount)}" ${ro}></label>
       <label class="f">PIC for this training<span class="req">*</span><input id="${id("pic")}" data-t="${i}" data-k="pic" value="${esc(t.pic)}" list="staff-list" ${ro}></label>
+      <label class="f span-all">Attendees / personnel <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">(optional now, can add later · separate names with commas)</span><textarea id="${id("ppl")}" data-t="${i}" data-k="people" rows="2" placeholder="e.g. John Tan, Mary Lim, Ps. Kevin Ong" ${ro}>${esc(t.people||"")}</textarea></label>
       <label class="f span-all">What it covers<span class="req">*</span><textarea id="${id("cov")}" data-t="${i}" data-k="covers" ${ro}>${esc(t.covers)}</textarea></label>
       <label class="f span-all">Expected outcome<span class="req">*</span><textarea id="${id("out")}" data-t="${i}" data-k="outcome" ${ro}>${esc(t.outcome)}</textarea></label>
     </div>
@@ -988,6 +1091,7 @@ function trainingSec(t,i,ro,code){
       <label class="f">End<span class="req">*</span><input id="${id("en")}" type="time" data-t="${i}" data-k="end" value="${esc(t.end)}" ${ro}></label>
       ${ro?"":`<div class="span-all quick"><span>Quick fill:</span><button type="button" data-q="${i}" data-s="12:30" data-e="15:30">Sun after service 12:30–3:30pm</button><button type="button" data-q="${i}" data-s="14:00" data-e="17:00">Sat 2–5pm</button><button type="button" data-q="${i}" data-s="20:00" data-e="22:00">Weeknight 8–10pm</button></div>`}
       <label class="f">Venue<select id="${id("ven")}" data-t="${i}" data-k="venue" ${ro}>${sel(VENUES,t.venue)}</select></label>
+      <label class="f span-all">Sign-up form link <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">(optional, e.g. a Google Form)</span><input id="${id("rl")}" data-t="${i}" data-k="regLink" type="url" value="${esc(t.regLink||"")}" placeholder="https://forms.gle/..." ${ro}></label>
       <label class="f">Venue details<input id="${id("vd")}" data-t="${i}" data-k="venueDetail" value="${esc(t.venueDetail)}" placeholder="${t.venue==="External Venue"?"Name and address":"Main hall, room, etc."}" ${ro}></label>
       <div class="span-all notes" id="${id("chk")}" aria-live="polite"></div>
     </div></fieldset>
@@ -1007,7 +1111,7 @@ function trainingSec(t,i,ro,code){
 }
 function historyBlock(saved){
   const log=(saved?.log)||[]; if(!log.length) return "";
-  const items=[...log].reverse().map(e=>`<div class="h"><b>${esc(e.action)}</b> · ${esc(e.role)} · <span data-uid="${esc(e.by||"")}">…</span> · <span class="muted">${esc(fmtStamp(e.at))}</span>${e.note?`<div>${esc(e.note)}</div>`:""}${e.changes?.length?`<ul>${e.changes.map(c=>`<li>${esc(c)}</li>`).join("")}</ul>`:""}</div>`).join("");
+  const items=[...log].reverse().map(e=>`<div class="h"><b>${esc(e.action)}</b> · ${esc(e.role)} · <span data-uid="${esc(e.by||"")}">…</span> · <span class="muted" title="${e.serverAt?"Time recorded by the server":"Time from the device"}">${esc(fmtStamp(e.serverAt||e.at))}</span>${e.note?`<div>${esc(e.note)}</div>`:""}${e.changes?.length?`<ul>${e.changes.map(c=>`<li>${esc(c)}</li>`).join("")}</ul>`:""}</div>`).join("");
   S.open.hist=S.open.hist??false;
   return sec("hist","","Change History",`${log.length} record${log.length>1?"s":""}`,"",`<div class="history">${items}</div>`);
 }
@@ -1076,6 +1180,9 @@ function bindForm(){
   const pp=$("#btn-planpdf"); if(pp) pp.onclick=()=>pdfOut(()=>planPdf(S.key,S.plans[curId()],S.year),`TOW-Training-Plan-${S.year}-${minName(S.key)}`,pp);
   bindCopy(v);
   if(!S.form) return;
+  v.querySelectorAll("[data-lr]").forEach(el=>el.addEventListener("change",()=>{const k=el.dataset.lr;S.form.lowReq=Object.assign({},S.form.lowReq);const r=Object.assign({},S.form.lowReq[k]);r.ask=el.checked;delete r.status;delete r.note;S.form.lowReq[k]=r;const w=v.querySelector(`[data-lrw="${k}"]`);if(w)w.hidden=!el.checked;markDirty();refreshDerived()}));
+  v.querySelectorAll("[data-lrr]").forEach(el=>el.addEventListener("input",()=>{const k=el.dataset.lrr;S.form.lowReq=Object.assign({},S.form.lowReq);const r=Object.assign({},S.form.lowReq[k]);r.reason=el.value;if(r.status==="declined"){delete r.status;delete r.note}S.form.lowReq[k]=r;el.classList.remove("missing");markDirty();refreshDerived()}));
+  v.querySelectorAll("[data-lowdec]").forEach(b=>b.onclick=()=>lowDecision(b.dataset.lowdec,b.dataset.dec,b));
   v.querySelectorAll("[data-p]").forEach(el=>el.addEventListener("input",()=>{
     S.form[el.dataset.p]=el.type==="number"?(el.value===""?"":Number(el.value)):el.value; markDirty();
     if(el.dataset.p==="frequency") $("#wrap-reason").hidden=Number(el.value)===4;
@@ -1116,6 +1223,9 @@ function bindForm(){
     if(!reason){$(`#t${i}-rr`).classList.add("missing");toast("Add a short reason for leadership.");return}
     updateTraining(curId(),i,x=>{x.request={type,newDate:nd,reason,at:nowIso(),by:S.uid||null}},`Training #${i+1}: ${type==="change"?"date change":"extension"} requested`,reason,[`Training #${i+1} · Requested ${type==="change"?"new date":"report by"}: ${fmtDate(nd)}`],"Request sent to leadership.")});
   v.querySelectorAll("[data-req]").forEach(b=>b.onclick=()=>{b.disabled=true;decideRequest(curId(),+b.dataset.i,b.dataset.req==="approve")});
+  v.querySelectorAll("[data-ppl]").forEach(b=>b.onclick=()=>{const i=+b.dataset.ppl,val=(document.getElementById(`t${i}-lp`)?.value||"").trim();
+    const p0=S.plans[curId()],t0=p0?.trainings?.[i];if(t0){const bad=checksFor(S.key,Object.assign({},t0,{people:val}),S.year,i,null).filter(c=>c[2]==="people");if(bad.length){toast(bad[0][1].replace(/ Suggested:.*$/,""));document.getElementById(`t${i}-lp`)?.classList.add("missing");return}}
+    b.disabled=true;updateTraining(curId(),i,x=>{x.people=val},`Training #${i+1}: attendees updated`,"",[`Training #${i+1} · Attendees: ${val||"(none)"}`],"Attendees saved.")});
   v.querySelectorAll("[data-unful]").forEach(b=>b.onclick=()=>{const i=+b.dataset.unful;if(b.dataset.armed!=="1"){b.dataset.armed="1";b.textContent="Click again to confirm";setTimeout(()=>{b.dataset.armed="";b.textContent="Mark Unfulfilled"},4000);return}
     const note=($("#lead-comment")?.value||"").trim();updateTraining(curId(),i,x=>{x.delivery={status:"Unfulfilled",note,at:nowIso(),by:S.uid||null};delete x.request},`Training #${i+1} marked unfulfilled`,note,[],"Marked Unfulfilled.")});
   v.querySelectorAll("[data-reopen]").forEach(b=>b.onclick=()=>{const i=+b.dataset.reopen;updateTraining(curId(),i,x=>{delete x.delivery},`Training #${i+1}: Unfulfilled undone`,"",[],"Unfulfilled removed.")});
@@ -1133,7 +1243,7 @@ function refreshDerived(only){
   f.trainings.forEach((_,i)=>paint(i));
   const n=f.trainings.length, want=Number(f.frequency)||0;
   const cn=$("#countnote"); if(cn) cn.textContent=n<want?`${n} of ${want} trainings added`:`${n} trainings planned`;
-  const qn=$("#quota"); if(qn){const lo=QMIN(),hi=QMAX();qn.className="span-all note small "+(n<lo||n>hi?"warn":"ok");qn.textContent=`${n} of ${lo}–${hi} trainings planned. This total is shared across all your ministries and teams; choose the team for each training below.`}
+  const qn=$("#quota"); if(qn){const lo=QMIN(),hi=QMAX();const g=MIN(S.key);if(g?.isLead){const rows=quotaRows(g,f.trainings),bad=rows.some(r=>(r.need&&r.n<lo&&!(f.lowReq?.[r.m.key]?.ask&&f.lowReq[r.m.key].status!=="declined"))||r.n>hi);qn.className="span-all note small "+(bad?"warn":"ok");const LR=f.lowReq||{};rows.forEach(r=>{const bx=document.querySelector(`[data-lrbox="${r.m.key}"]`);if(bx)bx.hidden=!(r.need&&r.n<lo)});qn.innerHTML=`<b>${lo}–${hi} trainings for each ministry.</b> Choose the ministry and team for each training below.<div class="qrows">${rows.map(r=>`<span class="qrow ${r.n>hi?"over":r.need&&r.n<lo?"under":"done"}"><span class="mtag" style="background:${mColor(r.m.key)[0]};color:${mColor(r.m.key)[1]}">${esc(r.m.name)}</span> <b>${r.n}</b>/${hi}${r.n>hi?" · too many":r.need&&r.n<lo?(LR[r.m.key]?.ask&&LR[r.m.key]?.status!=="declined"?(LR[r.m.key]?.status==="approved"?" · fewer approved":" · fewer requested"):` · ${lo-r.n} more needed`):" ✓"}</span>`).join("")}</div>`}}
   const sp=$("#spreadnote"); if(sp){const miss=spreadIssues(f);sp.className="note small "+(miss.length?"warn":"info");sp.textContent=want?`Spread: ${want} trainings means ${spreadWord(want)}${periods(want).length?` (${periods(want).map(p=>p.name.split(" ")[0]).join(", ")})`:""}, so the team isn't rushing at year end.${miss.length?` Nothing planned yet in: ${miss.join(", ")}.`:""}`:""}
   const tk=$("#taken"); if(tk){const es=allEntries(S.year).filter(e=>e.k!==S.key);tk.innerHTML=es.length?es.map(e=>`<span class="chip"><b>${esc(fmtDate(e.t.date))}</b> · ${esc(minName(e.k))}</span>`).join(""):`<span class="muted small">No other ministry has saved dates yet.</span>`}
   const clashes=f.trainings.reduce((a,t,i)=>a+checksFor(S.key,t,S.year,i,f).filter(x=>x[0]==="bad").length,0);
@@ -1159,18 +1269,22 @@ function validate(){
   const f=S.form, errs=[], mark=id=>document.getElementById(id)?.classList.add("missing");
   if(!String(f.pic||"").trim()){errs.push("Ministry lead / PIC");mark("p-pic")}
   if(!(Number(f.frequency)>=1)){errs.push("Trainings planned this year");mark("p-freq")}
-  if(f.leadPlan){const n=f.trainings.length;if(n<QMIN())errs.push(`Plan at least ${QMIN()} trainings (you have ${n})`);if(n>QMAX())errs.push(`Plan no more than ${QMAX()} trainings (you have ${n})`)}
+  if(f.leadPlan){const g=MIN(S.key);if(g)quotaRows(g,f.trainings).forEach(r=>{const lr=(f.lowReq||{})[r.m.key];
+    if(r.need&&r.n<QMIN()){ if(lr?.ask&&lr.status==="declined") errs.push(`${r.m.name}: leadership declined fewer trainings. Add ${QMIN()-r.n} more`);
+      else if(lr?.ask&&!String(lr.reason||"").trim()){errs.push(`${r.m.name}: justification for fewer than ${QMIN()} trainings`);mark(`lr-${r.m.key}`)}
+      else if(!lr?.ask) errs.push(`${r.m.name}: plan at least ${QMIN()} trainings (you have ${r.n}), or ask leadership to approve fewer`)}if(r.n>QMAX())errs.push(`${r.m.name}: no more than ${QMAX()} trainings (you have ${r.n})`)})}
   else{if(Number(f.frequency)!==4&&!String(f.freqReason||"").trim()){errs.push("Reason for not planning 4 trainings");mark("p-reason")}
   if(f.trainings.length<Number(f.frequency)) errs.push(`${Number(f.frequency)-f.trainings.length} more training(s) to reach ${f.frequency}`);}
   f.trainings.forEach((t,i)=>{
     const need=[["course","course","Course"],["team","team","Team"],["pic","pic","PIC"],["covers","cov","What it covers"],["outcome","out","Expected outcome"],["date","date","Date"],["start","st","Start time"],["end","en","End time"]];
-    if(f.leadPlan) need.unshift(["unit","unit","Team"]);
+    if(f.leadPlan) need.unshift(["unit","unit","Ministry & team"]);
     if(t.course==="custom") need.push(["customTitle","ct","Course title"]);
     if(t.venue==="External Venue") need.push(["venueDetail","vd","External venue name"]);
     const miss=need.filter(([k])=>!String(t[k]??"").trim()); miss.forEach(([,id])=>mark(`t${i}-${id}`));
     if(miss.length){errs.push(`Training #${i+1}: ${miss.map(x=>x[2]).join(", ")}`);S.open["t"+i]=true;document.querySelector(`[data-sec="t${i}"]`)?.setAttribute("open","")}
     if(t.date&&pd(t.date).getFullYear()!==S.year) errs.push(`Training #${i+1}: date is not in ${S.year}`);
     if(t.start&&t.end&&t.end<=t.start) errs.push(`Training #${i+1}: end time is before start time`);
+    checksFor(S.key,t,S.year,i,f).filter(c=>c[2]==="people").forEach(c=>{errs.push(`Training #${i+1}: ${c[1].replace(/^Not allowed: /,"").replace(/ Suggested:.*$/,"")}`);mark(`t${i}-ppl`)});
   });
   return errs;
 }
@@ -1189,12 +1303,11 @@ async function save(submit){
     if((clashes||miss.length)&&Date.now()-submitAck>8000){submitAck=Date.now();toast(`${clashes?clashes+" date clash(es)":""}${clashes&&miss.length?" and ":""}${miss.length?"no training in "+miss.join(", "):""}. Click Submit again to submit anyway.`);return}
   }
   const prev=S.plans[curId()]||null, now=nowIso(), body=clone(S.form);
-  body.trainings.forEach(t=>{if(t.unit)t.unitName=minName(t.unit)});if(body.leadPlan)body.frequency=Math.min(QMAX(),Math.max(QMIN(),body.trainings.length));
+  body.trainings.forEach(t=>{if(t.unit)t.unitName=minName(t.unit)});if(body.leadPlan){body.frequency=body.trainings.length;const g=MIN(S.key);if(g&&body.lowReq){const lr={};quotaRows(g,body.trainings).forEach(r=>{const x=body.lowReq[r.m.key];if(x?.ask&&r.need&&r.n<QMIN())lr[r.m.key]=Object.assign({},x,{n:r.n,name:r.m.name,status:x.status||"pending"})});body.lowReq=lr}}
   Object.assign(body,{ministry:S.key,year:S.year,updatedAt:now,updatedBy:S.uid||null,status:submit?"submitted":"draft"});
   if(submit){body.submittedAt=now;body.submittedBy=S.uid||null;body.firstSubmittedAt=prev?.firstSubmittedAt||now}
-  if(prev?.firstSubmittedAt||submit){
-    const changes=prev?.firstSubmittedAt?diffPlan(prev,body,S.key):[];
-    if(submit||changes.length) body.log=withLog(prev,logEntry(submit?(prev?.firstSubmittedAt?"Resubmitted":"Submitted"):"Edited (draft)","",changes));
+  {const changes=prev?diffPlan(prev,body,S.key):[];
+    if(submit||changes.length||!prev) body.log=withLog(prev,logEntry(submit?(prev?.firstSubmittedAt?"Resubmitted":"Submitted"):prev?(prev.firstSubmittedAt?"Edited after submission (draft)":"Draft edited"):"Draft started","",changes));
   }
   await writePlan(body,submit?"Plan submitted. Leadership will review it.":"Draft saved.");
 }
@@ -1209,6 +1322,18 @@ async function writeReview(decision,comment){
   const r={decision,comment:comment||"",at:nowIso(),by:S.uid||null};
   await S.db.doc("leadership/review/plans/"+curId()).set(r); S.reviews[curId()]=r; return r;
 }
+async function lowDecision(mk,dec,btn){
+  const id=curId(),p=S.plans[id]; if(!p?.lowReq?.[mk]||!S.db) return;
+  const note=($("#lead-comment")?.value||"").trim();
+  if(dec==="declined"&&!note){$("#lead-comment")?.classList.add("missing");toast("Add a comment saying why, so the lead knows what to do.");return}
+  btn.disabled=true;
+  const lr=clone(p.lowReq); lr[mk]=Object.assign({},lr[mk],{status:dec,note,decidedAt:nowIso()});
+  try{await S.db.doc("plans/"+id).update({lowReq:lr,updatedAt:nowIso(),log:withLog(p,logEntry(`Fewer trainings for ${lr[mk].name||minName(mk)}: ${dec}`,note))});
+    p.lowReq=lr; if(S.form&&!S.dirty) S.form.lowReq=clone(lr);
+    toast(dec==="approved"?"Approved. Let the lead know on WhatsApp.":"Declined. The lead needs to add more trainings."); renderAll()}
+  catch(e){toast(e?.code==="invalid_argument"?"Only leadership can do this.":"Couldn't save. Try again.")}
+  finally{btn.disabled=false}
+}
 async function leadAction(kind,btn){
   if(kind==="edit"){S.leaderEdit=true;S.open.plan=true;renderForm();toast("Edit mode on. Change what you need, then Save & Send to PIC.");return}
   const comment=($("#lead-comment")?.value||"").trim();
@@ -1218,7 +1343,8 @@ async function leadAction(kind,btn){
   try{
     await writeReview(kind,comment);
     const label={approved:"Approved",changes:"Changes requested",reopened:"Reopened for PIC edits"}[kind];
-    await S.db.doc("plans/"+curId()).update({log:withLog(p,logEntry(label,comment))});
+    const lr=clone(p.lowReq||{});let lrCh=false;if(kind==="approved")Object.values(lr).forEach(r=>{if(r.ask&&(!r.status||r.status==="pending")){r.status="approved";r.decidedAt=nowIso();lrCh=true}});
+    await S.db.doc("plans/"+curId()).update(Object.assign({log:withLog(p,logEntry(label,comment))},lrCh?{lowReq:lr}:{}));
     S.leadComment=""; toast(`${label}. Copy the WhatsApp message to let the PIC know.`); S.open.lead=true;
   }catch(e){toast(e?.code==="invalid_argument"?"Log in as Leadership to do this.":"Couldn't save. Try again.")}
   finally{btn.disabled=false}
@@ -1280,29 +1406,34 @@ async function attachPaper(input){
 /* ================= Calendar ================= */
 const planRank=p=>(p.status==="submitted"||p.firstSubmittedAt?"0":"1")+(p.firstSubmittedAt||p.updatedAt||"9");
 function findConflicts(y){
-  const byWk={}; allEntries(y).forEach(e=>{const w=weekendKey(e.t.date);(byWk[w]=byWk[w]||[]).push(e)});
+  const byDay={}; allEntries(y).forEach(e=>{(byDay[e.t.date]=byDay[e.t.date]||[]).push(e)});
   const groups=[];
-  for(const [wk,list] of Object.entries(byWk)){
-    const ks=[...new Set(list.map(e=>e.k))]; if(ks.length<2) continue;
-    const ok=(a,b)=>list.filter(e=>e.k===a).every(e=>list.filter(f=>f.k===b).every(f=>canShare(a,b,e.t.date,f.t.date)));
-    if(ks.every(a=>ks.every(b=>a===b||ok(a,b)))) continue;
-    const order=[...ks].sort((a,b)=>planRank(list.find(e=>e.k===a).p).localeCompare(planRank(list.find(e=>e.k===b).p)));
-    const keep=new Set([order[0]]); order.slice(1).forEach(x=>{if([...keep].every(kk=>ok(kk,x)))keep.add(x)});
-    groups.push({wk,list,keep,move:list.filter(e=>!keep.has(e.k))});
+  for(const [wk,day] of Object.entries(byDay)){
+    if(day.length<2) continue;
+    const edges=[]; day.forEach((a,i)=>day.slice(i+1).forEach(b=>{if(a.id===b.id)return;const r=relation(a,b);if(isClash(r))edges.push([a,b,r])}));
+    if(!edges.length) continue;
+    const inv=new Set(edges.flatMap(([a,b])=>[a.key,b.key])), list=day.filter(e=>inv.has(e.key));
+    const order=[...list].sort((a,b)=>planRank(a.p).localeCompare(planRank(b.p))||a.key.localeCompare(b.key));
+    const keep=new Set(); order.forEach(x=>{if([...keep].every(kk=>!isClash(relation(list.find(e=>e.key===kk),x))))keep.add(x.key)});
+    list.forEach(e=>{e.why=edges.filter(([a,b])=>a===e||b===e).map(([a,b,r])=>({other:a===e?b:a,r}))});
+    groups.push({wk,list,keep,move:list.filter(e=>!keep.has(e.key))});
   }
   return groups.sort((a,b)=>a.wk.localeCompare(b.wk));
 }
 function proposals(y){
   const occ=occupancy(y), groups=findConflicts(y);
-  for(const g of groups) for(const e of g.move){ e.suggest=suggestDate(e,occ,y);
-    if(e.suggest){Object.values(occ).forEach(l=>{const ix=l.findIndex(x=>x.key===e.key);if(ix>=0)l.splice(ix,1)});const w=weekendKey(e.suggest);(occ[w]=occ[w]||[]).push({k:e.k,date:e.suggest,key:e.key})} }
+  for(const g of groups) for(const e of g.move){ const s=suggestSlot(e,occ,y); e.slot=s; e.suggest=s?s.date:null;
+    if(s){const o=occ.find(x=>x.key===e.key);if(o)Object.assign(o.t,{date:s.date,start:s.start,end:s.end})} }
   return groups;
 }
-async function applyMove(id,i,to,btn){
+async function applyMove(id,i,to,btn,st,en){
   const p=S.plans[id]; if(!p||!S.db) return; btn.disabled=true;
-  try{const tr=clone(p.trainings),from=tr[i].date;tr[i].date=to;
-    await S.db.doc("plans/"+id).update({trainings:tr,updatedAt:nowIso(),log:withLog(p,logEntry("Date moved to resolve a clash","",[`Training #${i+1} · Date: ${fmtDate(from)} → ${fmtDate(to)}`]))});
-    toast(`${minName(p.ministry)} Training #${i+1} moved to ${fmtDate(to)}.`)}
+  try{const tr=clone(p.trainings),old=tr[i],ch=[];
+    if(old.date!==to)ch.push(`Training #${i+1} · Date: ${fmtDate(old.date)} → ${fmtDate(to)}`);
+    if(st&&old.start!==st)ch.push(`Training #${i+1} · Time: ${timeTxt(old)} → ${fmtTime(st)}–${fmtTime(en)}`);
+    tr[i]=Object.assign({},old,{date:to},st?{start:st,end:en}:{});
+    await S.db.doc("plans/"+id).update({trainings:tr,updatedAt:nowIso(),log:withLog(p,logEntry("Moved to resolve a clash","",ch))});
+    toast(`${minName(tr[i].unit||p.ministry)} Training #${i+1} moved to ${fmtDate(to)}${st?", "+fmtTime(st):""}.`)}
   catch(e){toast(e?.code==="invalid_argument"?"You don't have permission to change this plan.":"Couldn't move the training. Try again.")}
   finally{btn.disabled=false}
 }
@@ -1329,18 +1460,18 @@ function renderCalendar(){
   const clashKeys=new Set(groups.flatMap(g=>g.list.map(e=>e.key))), nMove=groups.reduce((a,g)=>a+g.move.length,0);
   const canApply=e=>S.isAdmin||(S.canWrite&&(S.key===e.k||curId()===e.id));
   const conflictHtml=groups.map(g=>{
-    const sat=pd(g.wk),sun=new Date(sat);sun.setDate(sat.getDate()+1);
-    const label=sat.getDay()===6?`Weekend of ${fmtDate(g.wk)} – ${fmtDate(iso(sun))}`:fmtDate(g.wk);
-    const who=g.list.map(e=>`<div class="small"><b>${esc(minName(e.k))}</b> #${e.i+1} · <span class="date">${esc(fmtDate(e.t.date))}</span> ${esc(fmtTime(e.t.start))} · <span class="muted">${esc(courseLabel(e.k,e.t))}</span> ${g.keep.has(e.k)?`<span class="pill ok">Keeps date</span>`:`<span class="pill bad">Move</span>`}</div>`).join("");
-    const fixes=g.move.map(e=>e.suggest?`<div class="fix"><span>Proposed: move <b>${esc(minName(e.k))} #${e.i+1}</b> from ${esc(fmtDate(e.t.date))} to <b>${esc(fmtDate(e.suggest))}</b>${Math.floor(pd(e.suggest).getMonth()/3)===Math.floor(pd(e.t.date).getMonth()/3)?" (same quarter)":""}.</span>${canApply(e)?`<button class="btn small" type="button" data-move="${esc(e.id)}|${e.i}|${e.suggest}">Move to ${esc(fmtDate(e.suggest))}</button>`:`<span class="small">The ${esc(minName(e.k))} PIC can make this change.</span>`}</div>`
-      :`<div class="fix none">No free weekend found near ${esc(fmtDate(e.t.date))} for ${esc(minName(e.k))} #${e.i+1}. Try a weekday night (Tue–Thu, 8–10pm) or agree a date with the other PIC.</div>`).join("");
-    return `<div class="card conf"><div class="row spread"><h3>${esc(label)}</h3><span class="pill bad">Clash</span></div><div class="who">${who}</div><div class="stack" style="gap:6px">${fixes}</div><div class="small muted" style="margin-top:6px">The ministry that submitted its plan first keeps the date.</div></div>`;
+    const label=fmtLong(g.wk);
+    const who=g.list.map(e=>`<div class="small"><b>${esc(minName(e.k))}</b> #${e.i+1} · <span class="date">${esc(timeTxt(e.t))}</span>${courseLabel(e.k,e.t)?` · <span class="muted">${esc(courseLabel(e.k,e.t))}</span>`:""} ${g.keep.has(e.key)?`<span class="pill ok">Keeps slot</span>`:`<span class="pill bad">Move</span>`}${(e.why||[]).filter(w=>w.r.kind==="people").map(w=>`<div class="small" style="color:var(--red)">Shared people with ${esc(minName(w.other.k))}: ${esc(w.r.names.join(", "))}</div>`).join("")}${(e.why||[]).some(w=>w.r.kind==="time")&&!people(e.t).length?`<div class="small muted">No attendee list yet.</div>`:""}</div>`).join("");
+    const fixes=g.move.map(e=>e.slot?`<div class="fix"><span>Proposed: move <b>${esc(minName(e.k))} #${e.i+1}</b> to <b>${e.slot.sameDay?`${esc(fmtTime(e.slot.start))}–${esc(fmtTime(e.slot.end))} the same day`:esc(slotTxt(e.slot))}</b>${!e.slot.sameDay&&Math.floor(pd(e.slot.date).getMonth()/3)===Math.floor(pd(e.t.date).getMonth()/3)?" (same quarter)":""}.</span>${canApply(e)?`<button class="btn small" type="button" data-move="${esc(e.id)}|${e.i}|${e.slot.date}|${e.slot.start}|${e.slot.end}">Move</button>`:`<span class="small">The lead can make this change.</span>`}</div>`
+      :`<div class="fix none">No free slot found near ${esc(fmtDate(e.t.date))} for ${esc(minName(e.k))} #${e.i+1}. Try a weekday night (Tue–Thu, 8–10pm) or agree a time with the other lead.</div>`).join("");
+    const tip=g.list.some(e=>!people(e.t).length)?`<div class="small muted" style="margin-top:4px">Or, if the two trainings involve different people, add the attendee names on both and the clash clears.</div>`:"";
+    return `<div class="card conf"><div class="row spread"><h3>${esc(label)}</h3><span class="pill bad">Clash</span></div><div class="who">${who}</div><div class="stack" style="gap:6px">${fixes}</div>${tip}<div class="small muted" style="margin-top:6px">The ministry that submitted its plan first keeps its slot.</div></div>`;
   }).join("");
   let body="",lastM=-1;
   for(const e of entries){const m=pd(e.t.date).getMonth();if(m!==lastM){body+=`<tr class="month"><td colspan="5">${MONL[m]} ${y}</td></tr>`;lastM=m}
     const code=wf(e.p,S.reviews[e.id]);
     body+=`<tr><td class="date">${esc(fmtDate(e.t.date))}<div class="muted small">${esc(fmtTime(e.t.start))}${e.t.end?"–"+esc(fmtTime(e.t.end)):""}</div></td><td><b class="${MIN(baseOf(e.k))?.parent?"childname":""}">${esc(minName(e.k))}</b> #${e.i+1}${langTag(e.t)?` <span class="pill none">${esc(langTag(e.t))}</span>`:""}<div class="muted small">${esc(courseLabel(e.k,e.t))}</div></td><td>${esc(e.t.pic)}<div class="muted small">${esc([e.t.venue,e.t.venueDetail].filter(Boolean).join(" · "))}</div></td><td>${pill(code)}</td><td>${clashKeys.has(e.key)?`<span class="pill bad">Clash</span>`:(()=>{const L=life(e.t,code);return ["held","due","overdue","unfulfilled","request","cancelled"].includes(L.k)?lifePill(L):""})()}</td></tr>`}
-  v.innerHTML=pageHead(`${y} Training Calendar`,`Every ministry's saved training dates on one timeline. Two ministries on the same weekend are flagged as a clash with a proposed new date. Levites tech teams (Sound, Lighting, LED, Media) may share a weekend on different days.`)+
+  v.innerHTML=pageHead(`${y} Training Calendar`,`Every ministry's saved training dates on one timeline. Ministries can share a date. A clash is flagged only when two trainings overlap in time (7am–10pm) and either share people or have no attendee list yet; each clash comes with a proposed new time or date.`)+
   `<div class="card row spread"><label class="f" style="display:flex;align-items:center;gap:8px">Year<select id="cal-year" style="width:auto;margin:0">${S.cfg.years.map(x=>`<option ${x===y?"selected":""}>${x}</option>`).join("")}</select></label>
     <div class="row"><span class="pill sub">${entries.length} trainings</span>${groups.length?`<span class="pill bad">${groups.length} clash${groups.length>1?"es":""} · ${nMove} to move</span>`:entries.length?`<span class="pill ok">No clashes</span>`:""}
     <button class="btn icon" type="button" id="cal-pdf" title="Download calendar (PDF)" aria-label="Download calendar (PDF)">${ICON.pdf}</button></div></div>
@@ -1350,7 +1481,7 @@ function renderCalendar(){
   v.querySelectorAll("details.sec").forEach(d=>d.addEventListener("toggle",()=>{S.open[d.dataset.sec]=d.open}));
   $("#cal-year").onchange=e=>{if(S.dirty&&!confirmLeave())return e.target.value=S.year;S.year=+e.target.value;loadForm();renderAll()};
   $("#cal-pdf").onclick=e=>pdfOut(()=>calendarPdf(y),`TOW-Training-Calendar-${y}`,e.currentTarget);
-  v.querySelectorAll("[data-move]").forEach(b=>b.onclick=()=>{const [id,i,to]=b.dataset.move.split("|");applyMove(id,+i,to,b)});
+  v.querySelectorAll("[data-move]").forEach(b=>b.onclick=()=>{const [id,i,to,st,en]=b.dataset.move.split("|");applyMove(id,+i,to,b,st,en)});
 }
 
 /* ================= Overview ================= */
@@ -1360,7 +1491,7 @@ function progressOf(p,k){
   const segs=ts.map(t=>map[life(t,code).k]||"up");
   const order={held:0,def:1,due:2,unf:3,up:4,can:5}; segs.sort((a,b)=>order[a]-order[b]);
   while(segs.length<want) segs.push("none");
-  return {segs,want,held:segs.filter(s=>s==="held").length,unf:segs.filter(s=>s==="unf").length};
+  return {segs,want,held:segs.filter(s=>s==="held").length,unf:segs.filter(s=>s==="unf").length,closed:ts.filter(t=>journeyOf(t).closed&&!journeyOf(t).cancelled).length};
 }
 function overviewRows(y){return orderedLeads().map(m=>{const id=docId(y,m.key),p=S.plans[id],r=S.reviews[id];return {m,id,p,r,code:wf(p,r),pr:progressOf(p,m.key),spread:p?spreadIssues(p):[]}})}
 function renderOverview(){
@@ -1380,11 +1511,11 @@ function renderOverview(){
       <span class="lang ${x.m.isLead||x.m.combined?"all":x.m.lang==="English"?"en":"zh"}">${esc(x.m.short||"")}</span>
       <div class="ov-name"><b>${esc(x.m.name)}${cntHtml(x.m)}</b>${x.m.isLead?minsHtml(x.m):`<span>${esc(x.p?.pic||x.m.pic||"PIC not set")}</span>`}</div>
       <div class="ov-status">${pill(x.code)}${x.p?.firstSubmittedAt?`<span class="small">${late?"Late · ":""}${esc(fmtDate(x.p.firstSubmittedAt))}</span>`:""}</div>
-      <div class="ov-prog"><div class="track">${x.pr.segs.map(s=>`<span class="seg ${s==="none"?"":s}" title="${segName[s]}"></span>`).join("")}</div><span>${x.pr.held} of ${x.pr.want} held${x.spread.length&&x.p?.trainings?.length?" · uneven spread":""}</span></div>
+      <div class="ov-prog"><div class="track">${x.pr.segs.map(s=>`<span class="seg ${s==="none"?"":s}" title="${segName[s]}"></span>`).join("")}</div><span>${x.pr.held} of ${x.pr.want} held${x.pr.closed?` · ${x.pr.closed} closed`:""}${x.spread.length&&x.p?.trainings?.length?" · uneven spread":""}</span></div>
       <div class="ov-num">${x.p?.trainings?.length||0}/${x.pr.want}<span>planned</span></div>
       <div class="ov-num">${x.p?rm(planCost(x.p)):"—"}<span>est. cost</span></div>
       <button class="btn small ov-open" type="button" data-open="${x.m.key}">Open</button></div>`});
-  v.innerHTML=pageHead(`${y} Plans Overview`,`Submission status and training progress for every ministry lead (${QMIN()}–${QMAX()} trainings each, shared across their teams). Plans are due ${esc(fmtLong(dueDate(y)))}; on-time submission earns the "Plan on time" points in the Ministry Training KPI.`)+
+  v.innerHTML=pageHead(`${y} Plans Overview`,`Submission status and training progress for every ministry lead (${QMIN()}–${QMAX()} trainings for each ministry they lead). Plans are due ${esc(fmtLong(dueDate(y)))}; on-time submission earns the "Plan on time" points in the Ministry Training KPI.`)+
   `<div class="card toolbar"><label class="f" style="display:flex;align-items:center;gap:8px">Year<select id="ov-year" style="width:auto;margin:0">${S.cfg.years.map(x=>`<option ${x===y?"selected":""}>${x}</option>`).join("")}</select></label>
    <div class="row"><button class="btn small primary" type="button" id="ov-ye">${ICON.pdf} Year-End Report</button><button class="btn small" type="button" id="ov-pdf">${ICON.pdf} PDF Report</button><button class="btn small" type="button" id="ov-csv">${ICON.csv} CSV</button></div></div>
   <div class="kpi"><div><span>Plans submitted</span><b>${sub} / ${kpiRows.length}</b></div><div><span>Approved</span><b>${appr} / ${kpiRows.length}</b></div><div><span>Unfulfilled</span><b style="color:${all.reduce((a,x)=>a+x.pr.unf,0)?"var(--red)":"inherit"}">${all.reduce((a,x)=>a+x.pr.unf,0)}</b></div><div><span>Trainings held</span><b>${held} / ${sess}</b></div><div><span>Est. total cost</span><b>${rm(total)}</b></div></div>
@@ -1417,7 +1548,7 @@ function renderSettings(){
   const d=S.setDraft, tab=S.setTab||"ministries", gh=typeof TOWAPI!=="undefined";
   const byName=(a,b)=>a.name.localeCompare(b.name,"en",{sensitivity:"base"});
   const staffOpts=`<datalist id="set-staff">${d.staff.map(s=>`<option value="${esc(s.replace(/\s*\(.*\)$/,""))}">`).join("")}</datalist>`;
-  const tabs=[["ministries","Ministries"],["staff","Names"],["courses","Courses"],["years","Deadline & Limits"],["holidays","Holidays"],["wa","WhatsApp"]];
+  const tabs=[["ministries","Ministries"],["staff","Leadership & Names"],["courses","Courses"],["years","Deadline & Limits"],["holidays","Holidays"],["wa","WhatsApp"]];
   let body="";
   if(tab==="ministries"){
     const tops=d.ministries.filter(m=>!m.parent||!d.ministries.some(x=>x.key===m.parent)).sort(byName), ordered=[];
@@ -1443,7 +1574,7 @@ function renderSettings(){
         </div></div>`:""}</div>`}).join("");
     body=`<div class="row spread"><span class="small muted">${d.ministries.length} ministries · tap one to edit</span><div class="row"><input id="set-newmin" placeholder="New ministry name" style="width:200px"><button class="btn small" type="button" id="set-addmin">+ Add Ministry</button></div></div><div class="mlist">${rows}</div>${staffOpts}`;
   }
-  if(tab==="staff") body=`<div class="small muted">Names offered when filling in PIC fields.</div><div class="chiplist">${d.staff.map((s,i)=>`<span class="chip">${esc(s)}<button type="button" data-del-staff="${i}" aria-label="Remove ${esc(s)}">✕</button></span>`).join("")}</div><div class="row"><input id="set-newstaff" placeholder="Full name" style="max-width:260px"><button class="btn small" type="button" id="set-addstaff">+ Add Person</button></div>`;
+  if(tab==="staff") body=`<h3 style="margin:0">Leadership</h3><div class="small muted">Only these people can log in as admin to approve plans and requests. They all use the same admin PIN and see the same view as you; their name is recorded on every approval.</div><div class="chiplist">${(d.leaders||[]).map((s,i)=>`<span class="chip">${esc(s)}<button type="button" data-del-leader="${i}" aria-label="Remove ${esc(s)}">✕</button></span>`).join("")}</div><div class="row"><input id="set-newleader" placeholder="Full name, e.g. Ps. Kenrick Kong" style="max-width:260px"><button class="btn small" type="button" id="set-addleader">+ Add Leader</button></div><hr style="border:0;border-top:1px solid var(--line);margin:14px 0"><h3 style="margin:0">Names list</h3><div class="small muted">Names offered when filling in PIC fields.</div><div class="chiplist">${d.staff.map((s,i)=>`<span class="chip">${esc(s)}<button type="button" data-del-staff="${i}" aria-label="Remove ${esc(s)}">✕</button></span>`).join("")}</div><div class="row"><input id="set-newstaff" placeholder="Full name" style="max-width:260px"><button class="btn small" type="button" id="set-addstaff">+ Add Person</button></div>`;
   if(tab==="courses"){
     const ck=S.setCourseKey&&d.ministries.some(m=>m.key===S.setCourseKey)?S.setCourseKey:(d.ministries[0]?.key||""); S.setCourseKey=ck;
     const list=(d.courses[ck]=d.courses[ck]||[]);
@@ -1459,8 +1590,8 @@ function renderSettings(){
       <div class="row"><input id="set-newyear" type="number" placeholder="e.g. ${Math.max(...d.years)+1}" style="width:120px"><button class="btn small" type="button" id="set-addyear">+ Add Year</button></div>
       <div class="grid" style="max-width:420px"><label class="f">Plans due (month)<select id="set-duem">${MONL.map((n,i)=>`<option value="${i+1}" ${d.dueMonth===i+1?"selected":""}>${n}</option>`).join("")}</select></label><label class="f">Day<input id="set-dued" type="number" min="1" max="31" value="${d.dueDay}"></label></div>
       <div class="small muted">Plans for a year are due on this date in the year before (default 17 December). For ${d.years[0]||""}: ${esc(fmtLong(`${(d.years[0]||2027)-1}-${String(d.dueMonth).padStart(2,"0")}-${String(d.dueDay).padStart(2,"0")}`))}.</div>
-      <div class="grid" style="max-width:420px"><label class="f">Minimum trainings per lead<input id="set-qmin" type="number" min="1" max="12" value="${d.minPerLead||3}"></label><label class="f">Maximum trainings per lead<input id="set-qmax" type="number" min="1" max="12" value="${d.maxPerLead||4}"></label></div>
-      <div class="small muted">Shared across all the ministries and English/Chinese teams a lead is in charge of.</div>`;
+      <div class="grid" style="max-width:420px"><label class="f">Minimum trainings per ministry<input id="set-qmin" type="number" min="1" max="12" value="${d.minPerLead||3}"></label><label class="f">Maximum trainings per ministry<input id="set-qmax" type="number" min="1" max="12" value="${d.maxPerLead||4}"></label></div>
+      <div class="small muted">Each ministry needs this many. A lead with 2 ministries plans 2 × these numbers in one plan.</div>`;
   if(tab==="holidays"){const hy=S.setHolYear&&d.years.map(String).includes(S.setHolYear)?S.setHolYear:String(d.years[0]);S.setHolYear=hy;
     body=`<div class="small muted">Used for warnings and suggested dates. Not shown on the calendar.</div><label class="f" style="max-width:200px">Year<select id="set-hy">${d.years.map(y=>`<option ${String(y)===hy?"selected":""}>${y}</option>`).join("")}</select></label>
       <label class="f">One per line: YYYY-MM-DD Name<textarea id="set-hol" style="min-height:240px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px">${esc((d.holidays[hy]||[]).map(([a,b])=>`${a} ${b}`).join("\n"))}</textarea></label><span class="small muted" id="hol-count">${(d.holidays[hy]||[]).length} dates</span>`}
@@ -1482,6 +1613,9 @@ function renderSettings(){
   // staff
   v.querySelectorAll("[data-del-staff]").forEach(b=>b.onclick=()=>{d.staff.splice(+b.dataset.delStaff,1);dirty();renderSettings()});
   const addStaff=()=>{const n=$("#set-newstaff").value.trim();if(!n)return;if(!d.staff.includes(n))d.staff.push(n);dirty();renderSettings();$("#set-newstaff")?.focus()};
+  v.querySelectorAll("[data-del-leader]").forEach(b=>b.onclick=()=>{d.leaders.splice(+b.dataset.delLeader,1);dirty();renderSettings()});
+  const addLeader=()=>{const n=$("#set-newleader").value.trim();if(!n)return;d.leaders=d.leaders||[];if(!d.leaders.includes(n))d.leaders.push(n);dirty();renderSettings();$("#set-newleader")?.focus()};
+  $("#set-addleader")?.addEventListener("click",addLeader); $("#set-newleader")?.addEventListener("keydown",e=>{if(e.key==="Enter")addLeader()});
   $("#set-addstaff")?.addEventListener("click",addStaff); $("#set-newstaff")?.addEventListener("keydown",e=>{if(e.key==="Enter")addStaff()});
   // courses
   $("#set-ck")?.addEventListener("change",e=>{S.setCourseKey=e.target.value;renderSettings()});
@@ -1502,7 +1636,7 @@ function renderSettings(){
   // save
   $("#set-reset").onclick=()=>{S.setDraft=null;S.setDirty=false;renderSettings()};
   $("#set-save").onclick=async e=>{const b=e.currentTarget;b.disabled=true;
-    d.staff=d.staff.map(s=>s.trim()).filter(Boolean);
+    d.staff=d.staff.map(s=>s.trim()).filter(Boolean); d.leaders=(d.leaders||[]).map(s=>s.trim()).filter(Boolean); d.updatedAt=nowIso(); d.updatedBy=S.uid||"";
     try{await S.db.doc("leadership/settings").set(clone(d));S.cfg=mergeCfg(d);S.setDraft=null;S.setDirty=false;toast("Settings saved.");renderAll()}
     catch(err){toast(err?.code==="invalid_argument"?"Only admins can change settings.":"Couldn't save settings. Try again.");b.disabled=false}};
 }
@@ -1585,7 +1719,7 @@ function planPdf(k,p,y){
   const right=[m?minFull(k):"Ministry: ____________________",`Plan year: ${y||"______"}`];
   let yy=pdfHeader(doc,"Ministry Training Plan",filled?`Plan record · status: ${WF[wf(p,S.reviews[docId(y,k)])][0]}`:"Yearly planning form · Part A: plan details",right);
   doc.setFont(PF,"normal");doc.setFontSize(9);doc.setTextColor(...INKC);
-  const intro=doc.splitTextToSize(`Each ministry lead plans ${QMIN()}-${QMAX()} trainings a year, shared across all their ministries and teams, ideally one every quarter, on weekends that don't clash with other ministries. Fill in Part A, then one Part B page per training. Submit by ${fmtLong(dueDate(y||S.year))}.`,CW);doc.text(intro,M,yy);yy+=intro.length*12+10;
+  const intro=doc.splitTextToSize(`Each ministry plans ${QMIN()}-${QMAX()} trainings a year, ideally one every quarter. Leads with more than one ministry fill in one plan and note the ministry and team for each training. Fill in Part A, then one Part B page per training. Submit by ${fmtLong(dueDate(y||S.year))}.`,CW);doc.text(intro,M,yy);yy+=intro.length*12+10;
   const half=(CW-14)/2;
   pField(doc,M,yy,half,m?.isLead?"Ministries":"Ministry",m?(m.isLead?minsLine(m):minFull(k)):"");yy=pField(doc,M+half+14,yy,half,"Plan year",y?String(y):"");
   pField(doc,M,yy,half,"Team PIC",p?.pic||m?.pic||"");yy=pField(doc,M+half+14,yy,half,"Co-PICs / helpers",p?.coPics||"");
@@ -1657,7 +1791,7 @@ function overviewPdf(y){
 function calendarPdf(y){
   const doc=pdfDoc(),M=40;let yy=pdfHeader(doc,`${y} Training Calendar`,`Generated ${fmtStamp(nowIso())}`,[]);
   const groups=proposals(y),clashKeys=new Set(groups.flatMap(g=>g.list.map(e=>e.key)));
-  if(groups.length){doc.autoTable({startY:yy,margin:{left:M,right:M},head:[["Clash weekend","Trainings involved","Proposed resolution"]],body:groups.map(g=>[fmtDate(g.wk),g.list.map(e=>`${minName(e.k)} #${e.i+1} (${fmtDate(e.t.date)})`).join("\n"),g.move.map(e=>e.suggest?`Move ${minName(e.k)} #${e.i+1} to ${fmtDate(e.suggest)}`:`No free weekend near ${fmtDate(e.t.date)} for ${minName(e.k)} #${e.i+1}`).join("\n")].map(pdfSafe)),styles:{font:PF,fontSize:8.5,cellPadding:5,textColor:INKC,lineColor:LINEC,lineWidth:.4},headStyles:{font:PF,fontStyle:"bold",fillColor:[156,0,6],textColor:255,fontSize:8},theme:"grid"});yy=doc.lastAutoTable.finalY+18}
+  if(groups.length){doc.autoTable({startY:yy,margin:{left:M,right:M},head:[["Clash date","Trainings involved","Proposed resolution"]],body:groups.map(g=>[fmtDate(g.wk),g.list.map(e=>`${minName(e.k)} #${e.i+1} (${timeTxt(e.t)})${(e.why||[]).filter(w=>w.r.kind==="people").map(w=>` · shared: ${w.r.names.join(", ")}`).join("")}`).join("\n"),g.move.map(e=>e.slot?`Move ${minName(e.k)} #${e.i+1} to ${slotTxt(e.slot)}`:`No free slot near ${fmtDate(e.t.date)} for ${minName(e.k)} #${e.i+1}`).join("\n")].map(pdfSafe)),styles:{font:PF,fontSize:8.5,cellPadding:5,textColor:INKC,lineColor:LINEC,lineWidth:.4},headStyles:{font:PF,fontStyle:"bold",fillColor:[156,0,6],textColor:255,fontSize:8},theme:"grid"});yy=doc.lastAutoTable.finalY+18}
   const entries=allEntries(y);
   doc.autoTable({startY:yy,margin:{left:M,right:M},head:[["Date","Time","Ministry","Course","PIC","Venue","Note"]],body:entries.map(e=>[fmtDate(e.t.date),`${fmtTime(e.t.start)}${e.t.end?"-"+fmtTime(e.t.end):""}`,minFull(e.k)+` #${e.i+1}`,courseLabel(e.k,e.t),e.t.pic,[e.t.venue,e.t.venueDetail].filter(Boolean).join(" - "),clashKeys.has(e.key)?"CLASH":e.t.delivery?.status==="Held"?"Held":""].map(pdfSafe)),styles:{font:PF,fontSize:8,cellPadding:4,textColor:INKC,lineColor:LINEC,lineWidth:.4},headStyles:{font:PF,fontStyle:"bold",fillColor:BRAND,textColor:255,fontSize:8},theme:"grid",didParseCell:d=>{if(d.section==="body"&&d.column.index===6&&d.cell.raw==="CLASH"){d.cell.styles.textColor=[156,0,6];d.cell.styles.fontStyle="bold"}}});
   pdfFooters(doc,"TOW Ministry Training Planner");return doc;
@@ -1725,7 +1859,7 @@ loadForm(); setView(S.view);
   function paintHeader(){
     const n=LS.get("towtp.name");
     $("#who-btn").innerHTML=`<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg> ${esc(n||"Who are you?")}`;$("#who-btn").title="Your name on this device. Tap to change.";
-    $("#lead-btn").innerHTML=(SS.get("towtp.pin")?LOCK_OPEN+" Admin · Log out":LOCK+" Admin Login");
+    $("#lead-btn").innerHTML=(SS.get("towtp.pin")?LOCK_OPEN+" "+esc(SS.get("towtp.admin")||"Admin")+" · Log out":LOCK+" Admin Login");
     $("#lead-btn").classList.toggle("on",!!SS.get("towtp.pin"));
     $("#sheet-btn").hidden=!SS.get("towtp.pin");
   }
@@ -1735,7 +1869,7 @@ loadForm(); setView(S.view);
     mb.innerHTML=`<p class="small muted" style="margin:0">Only ministry leads plan trainings. Your name is shown in the change history.${first?" You only need to choose once on this device.":""}</p>
       <label class="f">Your name<select id="m-sel"><option value="">Choose your name…</option>${names.map(n=>`<option ${n===cur?"selected":""}>${esc(n)}</option>`).join("")}<option value="__other" ${cur&&!known?"selected":""}>Someone else (type your name)</option></select></label>
       <label class="f" id="m-otherwrap" ${cur&&!known?"":"hidden"}>Type your name<input id="m-name" value="${esc(cur&&!known?cur:"")}" placeholder="Full name"></label>
-      <div class="row" style="justify-content:space-between"><button class="btn ghost small" type="button" id="m-admin">${LOCK} Church admin? Log in</button><div class="row"><button class="btn" type="button" id="m-cancel">Later</button><button class="btn primary" type="button" id="m-ok">Save</button></div></div>`;
+      <div class="row" style="justify-content:space-between"><button class="btn ghost small" type="button" id="m-admin">${LOCK} Leadership? Log in</button><div class="row"><button class="btn" type="button" id="m-cancel">Later</button><button class="btn primary" type="button" id="m-ok">Save</button></div></div>`;
     modal.hidden=false; setTimeout(()=>$("#m-sel").focus(),30);
     $("#m-sel").onchange=e=>{$("#m-otherwrap").hidden=e.target.value!=="__other";if(e.target.value==="__other")$("#m-name").focus()};
     $("#m-cancel").onclick=close;
@@ -1744,15 +1878,17 @@ loadForm(); setView(S.view);
     $("#m-ok").onclick=ok; $("#m-name").onkeydown=e=>{if(e.key==="Enter")ok()};
   }
   function askPin(){
-    if(SS.get("towtp.pin")){SS.set("towtp.pin",null);S.isAdmin=false;S.canUpload=false;S.leaderEdit=false;paintHeader();if(S.view==="settings")S.view="form";renderAll();toast("Logged out of admin.");return}
-    mt.textContent="Church admin login";
-    mb.innerHTML=`<p class="small muted" style="margin:0">Leadership can review and approve plans, edit them, attach scans and open Settings.</p>
+    if(SS.get("towtp.pin")){SS.set("towtp.pin",null);SS.set("towtp.admin",null);S.uid=LS.get("towtp.name")||null;S.isAdmin=false;S.canUpload=false;S.leaderEdit=false;paintHeader();if(S.view==="settings")S.view="form";renderAll();toast("Logged out of admin.");return}
+    const leaders=[...new Set(["Church Admin",...(S.cfg.leaders||[])])], curN=LS.get("towtp.name")||"";
+    mt.textContent="Leadership login";
+    mb.innerHTML=`<p class="small muted" style="margin:0">For church admin and leadership only. Approvals, edits and decisions are recorded with your name and the time.</p>
+      <label class="f">Your name<select id="m-who"><option value="">Choose your name…</option>${leaders.map(n=>`<option ${n===curN?"selected":""}>${esc(n)}</option>`).join("")}</select></label>
       <label class="f">PIN<input id="m-pin" type="password" inputmode="numeric" autocomplete="off"></label>
       <div class="row" style="justify-content:flex-end"><button class="btn" type="button" id="m-cancel">Cancel</button><button class="btn primary" type="button" id="m-ok">Log in</button></div>`;
     modal.hidden=false; setTimeout(()=>$("#m-pin").focus(),30);
     $("#m-cancel").onclick=close;
-    const ok=async()=>{const pin=$("#m-pin").value.trim();if(!pin)return;$("#m-ok").disabled=true;
-      try{const j=await post({action:"checkPin",pin});if(!j.ok)throw 0;SS.set("towtp.pin",pin);S.isAdmin=true;S.canUpload=true;paintHeader();close();renderAll();toast("Admin mode on.")}
+    const ok=async()=>{const pin=$("#m-pin").value.trim(),who=$("#m-who").value;if(!who){$("#m-who").classList.add("missing");return}if(!pin)return;$("#m-ok").disabled=true;
+      try{const j=await post({action:"checkPin",pin,by:who});if(!j.ok)throw 0;SS.set("towtp.pin",pin);SS.set("towtp.admin",who);S.uid=who;S.isAdmin=true;S.canUpload=true;paintHeader();close();renderAll();toast(`Logged in as ${who}.`)}
       catch(e){$("#m-pin").classList.add("missing");toast(e&&e.code==="unavailable"?"Couldn't reach the Google Sheet.":"Wrong PIN.")}
       finally{const b=$("#m-ok");if(b)b.disabled=false}};
     $("#m-ok").onclick=ok; $("#m-pin").onkeydown=e=>{if(e.key==="Enter")ok()};
