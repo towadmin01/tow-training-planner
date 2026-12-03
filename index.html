@@ -168,6 +168,10 @@ select:disabled{cursor:default;background-image:none;padding-right:9px}
 .msel .opt-main{display:flex;flex-direction:column;min-width:0;flex:1;line-height:1.3}
 .msel .nm{font-size:13.5px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .msel .pc{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mtags{display:flex!important;flex-wrap:wrap;gap:3px;margin-top:2px;white-space:normal!important;overflow:visible!important}
+.mtags .mtag{display:inline-block!important;white-space:nowrap!important;overflow:visible!important}
+.mtag{font-size:10.5px;line-height:1.5;padding:0 7px;border-radius:999px;font-weight:500}
+.lcount{display:inline-block;min-width:15px;height:15px;line-height:15px;padding:0 4px;margin-left:3px;border-radius:999px;background:var(--brand);color:#fff;font-size:9.5px;font-weight:700;text-align:center;vertical-align:super}
 .msel-pop{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:9;background:var(--white);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 28px rgba(9,53,56,.16);overflow:hidden;min-width:min(100%,280px)}
 .msel-search{padding:8px;border-bottom:1px solid var(--line);background:var(--soft)}
 .msel-list{max-height:340px;overflow:auto;padding:6px}
@@ -567,6 +571,10 @@ function allLeads(){
 const orderedLeads=(activeOnly=true)=>allLeads().filter(g=>!activeOnly||g.active);
 const leadOfUnit=k=>allLeads().find(g=>g.units.some(u=>u.key===k));
 const minsLine=g=>g.ministries.map(m=>m.name).join(" · ");
+const PASTEL=[["#E3F0FB","#2C5378"],["#FDE8EC","#8A3348"],["#E6F5EA","#2F6B41"],["#FFF1DC","#80531A"],["#EFE8FA","#5A3F86"],["#E0F4F3","#226461"],["#FCEBDF","#8A4A22"],["#F4F0D9","#6B5E1C"],["#EAEFF4","#3F4E5E"]];
+const mColor=k=>{let h=0;for(const ch of String(k))h=(h*31+ch.charCodeAt(0))>>>0;return PASTEL[h%PASTEL.length]};
+const minsHtml=g=>`<span class="mtags">${g.ministries.map(m=>{const [bg,fg]=mColor(m.key);return `<span class="mtag" style="background:${bg};color:${fg}">${esc(m.name)}</span>`}).join("")}</span>`;
+const cntHtml=g=>g&&g.isLead&&g.ministries.length>1?`<sup class="lcount" title="${g.ministries.length} ministries">${g.ministries.length}</sup>`:"";
 function suggestFor(k){
   const m=MIN(k); if(!m) return [];
   if(!m.isLead) return (SUG[baseOf(k)]||[]).map(([date,start,end,code,team])=>({date,start,end,code,team,unit:""}));
@@ -785,7 +793,7 @@ function actionItems(y){
 function renderReminders(){
   const v=$("#view-reminders"), y=S.year, it=actionItems(y);
   const row=(x,extra)=>`<div class="rem-row"><span class="lang ${x.u.isLead||x.u.combined?"all":x.u.lang==="English"?"en":"zh"}">${esc(x.u.short||"")}</span>
-    <div class="rem-main"><b>${esc(x.u.name)}${x.t?` · Training #${x.i+1}`:""}</b><span>${x.t?`${esc(minName(x.t.unit||x.u.key))} · ${esc(courseLabel(x.u.key,x.t)||"No course")} · ${esc(fmtDate(x.t.date))}`:esc(x.u.isLead?minsLine(x.u):"")}</span></div>
+    <div class="rem-main"><b>${esc(x.u.name)}${x.t?"":cntHtml(x.u)}${x.t?` · Training #${x.i+1}`:""}</b><span>${x.t?`${esc(minName(x.t.unit||x.u.key))} · ${esc(courseLabel(x.u.key,x.t)||"No course")} · ${esc(fmtDate(x.t.date))}`:esc("")}</span>${!x.t&&x.u.isLead?minsHtml(x.u):""}</div>
     <div class="rem-st">${x.t?lifePill(x.L):pill(x.code)}</div><div class="row rem-act">${extra||""}<button class="btn small" type="button" data-go="${x.u.key}" data-ti="${x.t?x.i:""}">Open</button></div></div>`;
   const section=(key,title,desc,list,extra)=>sec("rm-"+key,"",title,desc,`<span class="pill ${list.length?(key==="overdue"||key==="unfulfilled"?"bad":key==="upcoming"?"sub":"draft"):"none"}">${list.length}</span>`,list.length?`<div class="rem-list">${list.map(x=>row(x,extra?extra(x):"")).join("")}</div>`:`<div class="small muted">Nothing here.</div>`);
   const wa=x=>S.isAdmin?waLink(reminderText(x.u.key,x.p,x.t,x.i,x.L),"WhatsApp"):"";
@@ -1023,7 +1031,7 @@ function paperBlock(saved){
 const CARET='<svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
 function pickerHtml(){
   const cur=S.key&&MIN(S.key);
-  const inner=cur?`<span class="lang all">${esc(cur.isLead?cur.short:(cur.short||""))}</span><span class="opt-main"><span class="nm">${esc(cur.name)}</span><span class="pc">${esc(cur.isLead?minsLine(cur):minFull(cur.key))}</span></span>`
+  const inner=cur?`<span class="lang all">${esc(cur.isLead?cur.short:(cur.short||""))}</span><span class="opt-main"><span class="nm">${esc(cur.name)}${cntHtml(cur)}</span>${cur.isLead?minsHtml(cur):`<span class="pc">${esc(minFull(cur.key))}</span>`}</span>`
     :`<span class="opt-main"><span class="nm" style="font-weight:500;color:var(--muted)">Choose your name…</span><span class="pc">${orderedLeads().length} ministry leads</span></span>`;
   return `<div><span class="f" style="display:block;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--label)" id="msel-label">Ministry lead</span>
     <div class="msel" id="msel"><button type="button" class="msel-btn" id="msel-btn" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="msel-label msel-btn">${inner}${CARET}</button>
@@ -1034,7 +1042,7 @@ function pickerList(q){
   const list=orderedLeads().filter(g=>!q||g.name.toLowerCase().includes(q)||minsLine(g).toLowerCase().includes(q)||g.units.some(u=>(u.pic||"").toLowerCase().includes(q)));
   if(!list.length) return `<div class="small muted" style="padding:10px">No one matches "${esc(q)}".</div>`;
   return list.map(g=>{const id=docId(S.year,g.key),code=wf(S.plans[id],S.reviews[id]);
-    return `<div class="msel-opt" style="margin-left:0" role="option" id="opt-${g.key}" data-k="${g.key}" aria-selected="${g.key===S.key}"><span class="lang all">${esc(g.short)}</span><span class="opt-main"><span class="nm">${esc(g.name)}</span><span class="pc">${esc(minsLine(g))} · ${g.units.length} team${g.units.length>1?"s":""}</span></span>${pill(code)}</div>`}).join("");
+    return `<div class="msel-opt" style="margin-left:0" role="option" id="opt-${g.key}" data-k="${g.key}" aria-selected="${g.key===S.key}"><span class="lang all">${esc(g.short)}</span><span class="opt-main"><span class="nm">${esc(g.name)}${cntHtml(g)}</span>${minsHtml(g)}</span>${pill(code)}</div>`}).join("");
 }
 function bindPicker(onPick){
   const btn=$("#msel-btn"),pop=$("#msel-pop"),q=$("#msel-q"),list=$("#msel-list"); if(!btn) return;
@@ -1370,7 +1378,7 @@ function renderOverview(){
     const late=(x.p?.firstSubmittedAt||"").slice(0,10)>dueFor(y,x.m.key);
     list+=`<div class="ov-row" data-open="${x.m.key}" tabindex="0" role="button" aria-label="Open ${esc(x.m.name)}">
       <span class="lang ${x.m.isLead||x.m.combined?"all":x.m.lang==="English"?"en":"zh"}">${esc(x.m.short||"")}</span>
-      <div class="ov-name"><b>${esc(x.m.name)}</b><span>${esc(x.m.isLead?minsLine(x.m):(x.p?.pic||x.m.pic||"PIC not set"))}</span></div>
+      <div class="ov-name"><b>${esc(x.m.name)}${cntHtml(x.m)}</b>${x.m.isLead?minsHtml(x.m):`<span>${esc(x.p?.pic||x.m.pic||"PIC not set")}</span>`}</div>
       <div class="ov-status">${pill(x.code)}${x.p?.firstSubmittedAt?`<span class="small">${late?"Late · ":""}${esc(fmtDate(x.p.firstSubmittedAt))}</span>`:""}</div>
       <div class="ov-prog"><div class="track">${x.pr.segs.map(s=>`<span class="seg ${s==="none"?"":s}" title="${segName[s]}"></span>`).join("")}</div><span>${x.pr.held} of ${x.pr.want} held${x.spread.length&&x.p?.trainings?.length?" · uneven spread":""}</span></div>
       <div class="ov-num">${x.p?.trainings?.length||0}/${x.pr.want}<span>planned</span></div>
