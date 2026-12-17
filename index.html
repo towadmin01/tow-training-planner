@@ -170,6 +170,13 @@ select:disabled{cursor:default;background-image:none;padding-right:9px}
 .msel .pc{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mtags{display:flex!important;flex-wrap:wrap;gap:3px;margin-top:2px;white-space:normal!important;overflow:visible!important}
 .qrows{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px}.qrow{font-size:12px;white-space:nowrap}.qrow.under b,.qrow.over b{color:var(--red)}
+.flab{display:block;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--label);margin-bottom:6px}
+.unitpick{display:flex;flex-wrap:wrap;gap:6px}
+.uchip{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;padding:5px 11px;border:1px solid var(--line);border-radius:999px;background:var(--white);cursor:pointer;user-select:none}
+.uchip input[type=checkbox]{margin:0;width:15px;height:15px;min-height:0;padding:0;flex:none;accent-color:var(--brand)}
+.unitpick .uchip{flex-direction:row;text-transform:none;letter-spacing:0;font-weight:500;color:var(--ink);margin:0;width:auto;line-height:1.3}
+.uchip.on{font-weight:600}
+.unitpick.missing{outline:2px solid var(--red);outline-offset:3px;border-radius:8px}
 .mtags .mtag{display:inline-block!important;white-space:nowrap!important;overflow:visible!important}
 .mtag{font-size:10.5px;line-height:1.5;padding:0 7px;border-radius:999px;font-weight:500}
 .lcount{display:inline-block;min-width:15px;height:15px;line-height:15px;padding:0 4px;margin-left:3px;border-radius:999px;background:var(--brand);color:#fff;font-size:9.5px;font-weight:700;text-align:center;vertical-align:super}
@@ -542,8 +549,15 @@ function unitsOf(m){
 }
 let _uSrc=null,_uAll=[],_uSig="";
 function allUnits(){if(_uSrc!==S.cfg.ministries||_uSig!==JSON.stringify(S.cfg.ministries.map(m=>[m.key,!!m.combined,m.only,m.parent,m.name,m.pic,m.picEn,m.picZh]))){_uSig=JSON.stringify(S.cfg.ministries.map(m=>[m.key,!!m.combined,m.only,m.parent,m.name,m.pic,m.picEn,m.picZh]));_uSrc=S.cfg.ministries;_uAll=S.cfg.ministries.flatMap(unitsOf)}return _uAll}
-const MIN=k=>allUnits().find(u=>u.key===k)||mins().find(m=>m.key===k)||(String(k).startsWith("ld")?allLeads().find(g=>g.key===k):undefined);
+const MIN=k=>(String(k||"").includes("+")?comboUnit(k):null)||allUnits().find(u=>u.key===k)||mins().find(m=>m.key===k)||(String(k).startsWith("ld")?allLeads().find(g=>g.key===k):undefined);
 const baseOf=k=>MIN(k)?.base||k;
+/* combined training: several teams in one key, e.g. "youth+ya" */
+const _combo={};
+function comboUnit(k){const parts=String(k).split("+").map(x=>allUnits().find(u=>u.key===x)).filter(Boolean);if(!parts.length)return null;
+  const sig=k+"|"+parts.map(p=>p.name+p.team).join();if(_combo[k]?.sig===sig)return _combo[k].u;
+  const u=Object.assign({},parts[0],{key:k,name:parts.map(p=>p.name).join(" + "),team:[...new Set(parts.map(p=>p.team).filter(Boolean))].join(", "),parts:parts.map(p=>p.key),combo:true});
+  _combo[k]={sig,u};return u}
+const unitParts=k=>String(k||"").split("+").filter(Boolean);
 const sameBase=(a,b)=>baseOf(a)===baseOf(b);
 function leadOf(k){const m=MIN(k);if(!m)return "";const b=MIN(m.base||k);if(!b)return "";const par=b.parent&&MIN(b.parent);return [b.pic||"",par&&par.pic&&par.pic!==b.pic?`under ${par.pic}`:""].filter(Boolean).join(", ")}
 const minName=k=>MIN(k)?.name||k;
@@ -554,7 +568,7 @@ function orderedMins(activeOnly=true){
   all.filter(m=>!m.parent||!all.find(x=>x.key===m.parent)).sort(by).forEach(p=>{out.push(p);all.filter(c=>c.parent===p.key).sort(by).forEach(c=>out.push(c))});
   return out;
 }
-const courses=k=>S.cfg.courses[baseOf(k)]||[];
+const courses=k=>String(k||"").includes("+")?[...new Map(unitParts(k).flatMap(x=>S.cfg.courses[baseOf(x)]||[]).map(c=>[c.code,c])).values()]:(S.cfg.courses[baseOf(k)]||[]);
 const courseFor=(k,code)=>courses(k).find(c=>c.code===code);
 const courseLabel=(k,t)=>t.course==="custom"?(t.customTitle||"Custom course"):(()=>{const c=courseFor(t.unit||k,t.course);return c?`${c.code} – ${c.title}`:""})();
 const holidays=y=>(S.cfg.holidays[String(y)]||[]);
@@ -568,7 +582,7 @@ function blankPlan(k,y){const m=MIN(k);return {ministry:k,year:y,leadPlan:!!m?.i
 /* ---- lead groups: one plan per ministry lead, shared 3–4 trainings across all their teams ---- */
 const QMIN=()=>Number(S.cfg.minPerLead)||3, QMAX=()=>Number(S.cfg.maxPerLead)||4;
 const mOfT=(t,k)=>{const u=MIN(t.unit||k);return u?.base||u?.key||k};
-function quotaRows(g,trainings){return g.ministries.map(m=>({m,n:(trainings||[]).filter(t=>mOfT(t)===m.key&&t.delivery?.status!=="Cancelled").length,need:m.kpi!==false}))}
+function quotaRows(g,trainings){return g.ministries.map(m=>({m,n:(trainings||[]).filter(t=>(t.unit?unitParts(t.unit).some(x=>(MIN(x)?.base||x)===m.key):mOfT(t)===m.key)&&t.delivery?.status!=="Cancelled").length,need:m.kpi!==false}))}
 const quotaMax=g=>QMAX()*g.ministries.length;
 const slug=s=>String(s||"").toLowerCase().replace(/[^a-z0-9]/g,"");
 const initials=n=>String(n||"?").replace(/^Ps\.\s*/,"").split(/\s+/).filter(Boolean).map(w=>w[0]).join("").slice(0,2).toUpperCase();
@@ -1074,7 +1088,7 @@ function trainingSec(t,i,ro,code){
   const canReport=S.canWrite&&["approved","pic_review","meeting","edit_requested"].includes(code);
   const body=`
     <div class="grid">
-      ${lead?`<label class="f span-all">Ministry & team<span class="req">*</span><select id="${id("unit")}" data-t="${i}" data-k="unit" ${ro}><option value="">Choose the ministry & team…</option>${lead.units.map(u=>`<option value="${u.key}" ${t.unit===u.key?"selected":""}>${esc(u.name)}${u.pic&&u.pic!==lead.pic?` · ${esc(u.pic)}`:""}</option>`).join("")}</select></label>`:""}
+      ${lead?`<div class="f span-all"><span class="flab">Ministry & team<span class="req">*</span> <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">(tick more than one for a combined training)</span></span><div class="unitpick" id="${id("unit")}" role="group" aria-label="Ministry and team">${lead.units.map(u=>{const on=unitParts(t.unit).includes(u.key),[bg,fg]=mColor(u.base||u.key);return `<label class="uchip ${on?"on":""}" style="${on?`background:${bg};color:${fg};border-color:${fg}55`:""}"><input type="checkbox" data-uck="${i}" value="${u.key}" ${on?"checked":""} ${ro}>${esc(u.name)}</label>`}).join("")}</div>${unitParts(t.unit).length>1?`<div class="small muted">Combined training: counts towards each ministry ticked.</div>`:""}</div>`:""}
       <label class="f span-all">Course<span class="req">*</span><select id="${id("course")}" data-t="${i}" data-k="course" ${ro}>${cOpts}</select></label>
       <label class="f span-all" id="${id("ctw")}" ${t.course==="custom"?"":"hidden"}>Course title<span class="req">*</span><input id="${id("ct")}" data-t="${i}" data-k="customTitle" value="${esc(t.customTitle)}" ${ro}></label>
       ${c?`<div class="span-all small muted">Suggested trainer: ${esc(c.by)}</div>`:""}
@@ -1180,6 +1194,12 @@ function bindForm(){
   const pp=$("#btn-planpdf"); if(pp) pp.onclick=()=>pdfOut(()=>planPdf(S.key,S.plans[curId()],S.year),`TOW-Training-Plan-${S.year}-${minName(S.key)}`,pp);
   bindCopy(v);
   if(!S.form) return;
+  v.querySelectorAll("[data-uck]").forEach(el=>el.addEventListener("change",()=>{const i=+el.dataset.uck,t=S.form.trainings[i];if(!t)return;
+    const keys=[...v.querySelectorAll(`[data-uck="${i}"]:checked`)].map(c=>c.value), lead=MIN(S.key), order=lead?.units?.map(u=>u.key)||[];
+    keys.sort((a,b)=>order.indexOf(a)-order.indexOf(b)); const prevTeam=MIN(t.unit)?.team, val=keys.join("+");
+    t.unit=val; const u=MIN(val); if(u&&(!t.team||t.team===prevTeam||allUnits().some(x=>x.team===t.team)))t.team=u.team;
+    if(t.course&&t.course!=="custom"&&!courseFor(val,t.course))t.course="";
+    markDirty(); renderForm(); document.querySelector(`[data-uck="${i}"][value="${el.value}"]`)?.focus()}));
   v.querySelectorAll("[data-lr]").forEach(el=>el.addEventListener("change",()=>{const k=el.dataset.lr;S.form.lowReq=Object.assign({},S.form.lowReq);const r=Object.assign({},S.form.lowReq[k]);r.ask=el.checked;delete r.status;delete r.note;S.form.lowReq[k]=r;const w=v.querySelector(`[data-lrw="${k}"]`);if(w)w.hidden=!el.checked;markDirty();refreshDerived()}));
   v.querySelectorAll("[data-lrr]").forEach(el=>el.addEventListener("input",()=>{const k=el.dataset.lrr;S.form.lowReq=Object.assign({},S.form.lowReq);const r=Object.assign({},S.form.lowReq[k]);r.reason=el.value;if(r.status==="declined"){delete r.status;delete r.note}S.form.lowReq[k]=r;el.classList.remove("missing");markDirty();refreshDerived()}));
   v.querySelectorAll("[data-lowdec]").forEach(b=>b.onclick=()=>lowDecision(b.dataset.lowdec,b.dataset.dec,b));
@@ -1438,7 +1458,7 @@ async function applyMove(id,i,to,btn,st,en){
   finally{btn.disabled=false}
 }
 function timelineSvg(y,entries,clashKeys){
-  const keys=[...new Set(entries.map(e=>e.k))];
+  const keys=[...new Set(entries.flatMap(e=>unitParts(e.k)))];
   const lanes=orderedUnits().filter(m=>keys.includes(m.key)||(!keys.length&&m.kpi&&!MIN(m.base)?.parent));
   const L=200,R=950,T=34,LH=34,Hh=T+Math.max(1,lanes.length)*LH+10, start=new Date(y,0,1), span=new Date(y+1,0,1)-start, X=s=>L+(pd(s)-start)/span*(R-L);
   let g="";
@@ -1447,7 +1467,7 @@ function timelineSvg(y,entries,clashKeys){
   const td=today(); if(td.startsWith(String(y))){const x=X(td);g+=`<line x1="${x}" y1="${T-6}" x2="${x}" y2="${Hh-4}" stroke="#D9B45A" stroke-width="2"/>`}
   lanes.forEach((m,li)=>{const cy=T+li*LH+LH/2;
     g+=`<line x1="${L}" y1="${cy}" x2="${R}" y2="${cy}" stroke="#DDE2DC" stroke-dasharray="2 3"/><text x="${L-10}" y="${cy+4}" text-anchor="end" font-size="11.5" font-weight="${MIN(m.base)?.parent?400:600}" fill="#1F2621" font-family="-apple-system,Segoe UI,Roboto,Arial,sans-serif">${MIN(m.base)?.parent?"↳ ":""}${esc(m.name)}</text>`;
-    entries.filter(e=>e.k===m.key).forEach(e=>{const x=X(e.t.date),col=laneColor(m.key),bad=clashKeys.has(e.key),draft=!e.p.firstSubmittedAt,d=pd(e.t.date),held=e.t.delivery?.status==="Held";
+    entries.filter(e=>unitParts(e.k).includes(m.key)).forEach(e=>{const x=X(e.t.date),col=laneColor(m.key),bad=clashKeys.has(e.key),draft=!e.p.firstSubmittedAt,d=pd(e.t.date),held=e.t.delivery?.status==="Held";
       g+=`<g><title>${esc(m.name)} #${e.i+1} · ${esc(fmtDate(e.t.date))} · ${esc(courseLabel(e.k,e.t))}${bad?" · CLASH":""}${draft?" · draft":""}${held?" · held":""}</title>`;
       if(bad)g+=`<circle cx="${x}" cy="${cy}" r="10" fill="none" stroke="#9C0006" stroke-width="2"/>`;
       g+=`<circle cx="${x}" cy="${cy}" r="6" fill="${draft?"#ffffff":col}" stroke="${col}" stroke-width="2"/>`;
