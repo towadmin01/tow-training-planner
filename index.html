@@ -177,6 +177,14 @@ select:disabled{cursor:default;background-image:none;padding-right:9px}
 .unitpick .uchip{flex-direction:row;text-transform:none;letter-spacing:0;font-weight:500;color:var(--ink);margin:0;width:auto;line-height:1.3}
 .uchip.on{font-weight:600}
 .unitpick.missing{outline:2px solid var(--red);outline-offset:3px;border-radius:8px}
+.qbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:7px 10px;border-radius:8px;font-size:12px;background:var(--soft-2)}.qbar.warn{background:#FFF6E0}.qbar.ok{background:var(--green-bg)}
+.qbar .qlabel{font-weight:700;color:var(--ink-2);margin-right:4px}.qbar.warn .qlabel{color:#8A5A00}.qbar.ok .qlabel{color:var(--green)}
+.qbar .qrow{padding:2px 9px;border-radius:999px;font-size:11.5px}.qbar .qrow b{color:inherit}.qbar .qrow em{font-style:normal;opacity:.85}.qbar .qrow.under,.qbar .qrow.over{box-shadow:inset 0 0 0 1.5px var(--red)}.qbar .qrow.under em,.qbar .qrow.over em{color:var(--red);font-weight:600;opacity:1}
+.lowgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px}.lowgrid[hidden],.lowreq[hidden]{display:none}
+.lowreq{border:1px solid var(--line);border-left:4px solid;border-radius:8px;padding:8px 10px;background:var(--white);display:flex;flex-direction:column;gap:6px}
+.lowhead{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.mt-lg{font-size:12px;font-weight:600;display:inline-block}
+.calf{gap:8px}.calf select{width:auto;margin:0;max-width:190px}
 .mtags .mtag{display:inline-block!important;white-space:nowrap!important;overflow:visible!important}
 .mtag{font-size:10.5px;line-height:1.5;padding:0 7px;border-radius:999px;font-weight:500}
 .lcount{display:inline-block;min-width:15px;height:15px;line-height:15px;padding:0 4px;margin-left:3px;border-radius:999px;background:var(--brand);color:#fff;font-size:9.5px;font-weight:700;text-align:center;vertical-align:super}
@@ -572,7 +580,8 @@ const courses=k=>String(k||"").includes("+")?[...new Map(unitParts(k).flatMap(x=
 const courseFor=(k,code)=>courses(k).find(c=>c.code===code);
 const courseLabel=(k,t)=>t.course==="custom"?(t.customTitle||"Custom course"):(()=>{const c=courseFor(t.unit||k,t.course);return c?`${c.code} – ${c.title}`:""})();
 const holidays=y=>(S.cfg.holidays[String(y)]||[]);
-const laneColor=k=>LANE_COLORS[Math.max(0,mins().findIndex(m=>m.key===baseOf(k)))%LANE_COLORS.length];
+const laneColor=k=>mColor(baseOf(unitParts(k)[0]||k))[1];
+const minTags=k=>unitParts(k).map(x=>{const [bg,fg]=mColor(baseOf(x));return `<span class="mtag mt-lg" style="background:${bg};color:${fg}">${esc(minName(x))}</span>`}).join(" ");
 const dueDate=y=>`${y-1}-${String(S.cfg.dueMonth).padStart(2,"0")}-${String(S.cfg.dueDay).padStart(2,"0")}`;
 const dueFor=(y,k)=>(k&&S.cfg.dueExt&&S.cfg.dueExt[y+"_"+k])||dueDate(y);
 function blankTraining(k){const m=MIN(k);const u1=m?.isLead&&m.units.length===1?m.units[0]:null;return {unit:u1?u1.key:"",team:u1?u1.team:(m?.team||""),headcount:"",pic:m?.pic||"",course:"",customTitle:"",covers:"",outcome:"",date:"",start:"",end:"",venue:VENUES[0],venueDetail:"",trainerType:"Internal",trainer:"",format:FORMATS[0],cost:{},costNotes:"",delivery:{status:"Planned"}}}
@@ -600,7 +609,7 @@ const orderedLeads=(activeOnly=true)=>allLeads().filter(g=>!activeOnly||g.active
 const leadOfUnit=k=>allLeads().find(g=>g.units.some(u=>u.key===k));
 const minsLine=g=>g.ministries.map(m=>m.name).join(" · ");
 const PASTEL=[["#E3F0FB","#2C5378"],["#FDE8EC","#8A3348"],["#E6F5EA","#2F6B41"],["#FFF1DC","#80531A"],["#EFE8FA","#5A3F86"],["#E0F4F3","#226461"],["#FCEBDF","#8A4A22"],["#F4F0D9","#6B5E1C"],["#EAEFF4","#3F4E5E"]];
-const mColor=k=>{let h=0;for(const ch of String(k))h=(h*31+ch.charCodeAt(0))>>>0;return PASTEL[h%PASTEL.length]};
+const mColor=k=>{const mi=mins().findIndex(m=>m.key===k);if(mi>=0)return PASTEL[mi%PASTEL.length];let h=0;for(const ch of String(k))h=(h*31+ch.charCodeAt(0))>>>0;return PASTEL[h%PASTEL.length]};
 const minsHtml=g=>`<span class="mtags">${g.ministries.map(m=>{const [bg,fg]=mColor(m.key);return `<span class="mtag" style="background:${bg};color:${fg}">${esc(m.name)}</span>`}).join("")}</span>`;
 const cntHtml=g=>g&&g.isLead&&g.ministries.length>1?`<sup class="lcount" title="${g.ministries.length} ministries">${g.ministries.length}</sup>`:"";
 function suggestFor(k){
@@ -1006,14 +1015,15 @@ function renderForm(){
   // plan details
   const want=Number(f.frequency)||0;
   const pBody=m.isLead?`<div class="grid">
+      <div class="span-all qbar" id="quota"></div>
       <label class="f">Ministry lead<span class="req">*</span><input id="p-pic" data-p="pic" value="${esc(f.pic)}" list="staff-list" ${ro}></label>
       <label class="f">Co-PICs / helpers<input id="p-copics" data-p="coPics" value="${esc(f.coPics)}" placeholder="e.g. team PICs who help coordinate" ${ro}></label>
       <div class="span-all"><span class="f" style="display:block;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--label)">Ministries & teams you lead</span><div class="chips">${m.units.map(u=>`<span class="chip">${esc(u.name)}${u.pic&&u.pic!==m.pic?` · ${esc(u.pic)}`:""}</span>`).join("")}</div></div>
-      <div class="span-all note small" id="quota"></div>
-      <div class="span-all stack" id="lowreq" style="gap:8px">${m.ministries.filter(x=>x.kpi!==false).map(x=>{const r=(f.lowReq||{})[x.key]||{};return `<div class="lowreq note small" data-lrbox="${x.key}" hidden>
-        <label class="ck"><input type="checkbox" data-lr="${x.key}" ${r.ask?"checked":""} ${ro}> Ask leadership to approve fewer than ${QMIN()} trainings for <b>${esc(x.name)}</b></label>
-        <label class="f" ${r.ask?"":"hidden"} data-lrw="${x.key}">Justification<span class="req">*</span><textarea id="lr-${x.key}" data-lrr="${x.key}" rows="2" placeholder="Why fewer trainings this year? e.g. team is new and small; joint training with another ministry" ${ro}>${esc(r.reason||"")}</textarea></label>
-        ${r.ask&&r.status?`<div>${r.status==="approved"?`<span class="pill ok">Approved by leadership</span>`:r.status==="declined"?`<span class="pill bad">Declined. Please add more trainings.</span>`:""}${r.note?` <span class="muted">${esc(r.note)}</span>`:""}</div>`:r.ask&&saved?.firstSubmittedAt?`<span class="pill sub">Waiting for leadership</span>`:""}</div>`}).join("")}</div>
+      <div class="span-all lowgrid" id="lowreq" hidden>${m.ministries.filter(x=>x.kpi!==false).map(x=>{const r=(f.lowReq||{})[x.key]||{},[bg,fg]=mColor(x.key);return `<div class="lowreq" data-lrbox="${x.key}" style="border-left-color:${fg}" hidden>
+        <div class="lowhead"><span class="mtag" style="background:${bg};color:${fg}">${esc(x.name)}</span><span class="small muted">below ${QMIN()} trainings</span></div>
+        <label class="ck small"><input type="checkbox" data-lr="${x.key}" ${r.ask?"checked":""} ${ro}> Ask leadership to approve fewer</label>
+        <label class="f" ${r.ask?"":"hidden"} data-lrw="${x.key}">Justification<span class="req">*</span><textarea id="lr-${x.key}" data-lrr="${x.key}" rows="2" placeholder="e.g. team is new and small; joint training with another ministry" ${ro}>${esc(r.reason||"")}</textarea></label>
+        ${r.ask&&r.status?`<div>${r.status==="approved"?`<span class="pill ok">Approved by leadership</span>`:r.status==="declined"?`<span class="pill bad">Declined. Please add more trainings.</span>`:""}${r.note?` <span class="muted small">${esc(r.note)}</span>`:""}</div>`:r.ask&&saved?.firstSubmittedAt?`<span class="pill sub">Waiting for leadership</span>`:""}</div>`}).join("")}</div>
       <label class="f span-all">Main training goal for the year<textarea id="p-goal" data-p="goal" placeholder="What should your teams be able to do better by year end?" ${ro}>${esc(f.goal)}</textarea></label>
     </div>
     <div class="note info small" id="spreadnote"></div>
@@ -1092,20 +1102,23 @@ function trainingSec(t,i,ro,code){
       <label class="f span-all">Course<span class="req">*</span><select id="${id("course")}" data-t="${i}" data-k="course" ${ro}>${cOpts}</select></label>
       <label class="f span-all" id="${id("ctw")}" ${t.course==="custom"?"":"hidden"}>Course title<span class="req">*</span><input id="${id("ct")}" data-t="${i}" data-k="customTitle" value="${esc(t.customTitle)}" ${ro}></label>
       ${c?`<div class="span-all small muted">Suggested trainer: ${esc(c.by)}</div>`:""}
-      <label class="f">Team(s) to be trained<span class="req">*</span><input id="${id("team")}" data-t="${i}" data-k="team" value="${esc(t.team)}" ${ro}></label>
-      <label class="f">Expected headcount<input id="${id("hc")}" data-t="${i}" data-k="headcount" type="number" min="0" value="${esc(t.headcount)}" ${ro}></label>
-      <label class="f">PIC for this training<span class="req">*</span><input id="${id("pic")}" data-t="${i}" data-k="pic" value="${esc(t.pic)}" list="staff-list" ${ro}></label>
-      <label class="f span-all">Attendees / personnel <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">(optional now, can add later · separate names with commas)</span><textarea id="${id("ppl")}" data-t="${i}" data-k="people" rows="2" placeholder="e.g. John Tan, Mary Lim, Ps. Kevin Ong" ${ro}>${esc(t.people||"")}</textarea></label>
       <label class="f span-all">What it covers<span class="req">*</span><textarea id="${id("cov")}" data-t="${i}" data-k="covers" ${ro}>${esc(t.covers)}</textarea></label>
       <label class="f span-all">Expected outcome<span class="req">*</span><textarea id="${id("out")}" data-t="${i}" data-k="outcome" ${ro}>${esc(t.outcome)}</textarea></label>
     </div>
+    <fieldset><legend>Who's Involved</legend><div class="grid">
+      <label class="f">Team(s) to be trained<span class="req">*</span><input id="${id("team")}" data-t="${i}" data-k="team" value="${esc(t.team)}" ${ro}></label>
+      <label class="f">Expected headcount<input id="${id("hc")}" data-t="${i}" data-k="headcount" type="number" min="0" value="${esc(t.headcount)}" ${ro}></label>
+      <label class="f">PIC for this training<span class="req">*</span><input id="${id("pic")}" data-t="${i}" data-k="pic" value="${esc(t.pic)}" list="staff-list" ${ro}></label>
+      <details class="plain span-all" ${t.people||t.regLink?"open":""}><summary>Attendees & sign-up form <span class="muted" style="font-weight:400">(optional, can add later)</span></summary><div class="grid" style="margin-top:8px">
+      <label class="f span-all">Attendee names, separated by commas<textarea id="${id("ppl")}" data-t="${i}" data-k="people" rows="2" placeholder="e.g. John Tan, Mary Lim, Ps. Kevin Ong" ${ro}>${esc(t.people||"")}</textarea></label>
+      <label class="f span-all">Sign-up form link<input id="${id("rl")}" data-t="${i}" data-k="regLink" type="url" value="${esc(t.regLink||"")}" placeholder="e.g. https://forms.gle/..." ${ro}></label></div></details>
+    </div></fieldset>
     <fieldset><legend>Date, Time & Place</legend><div class="grid">
       <label class="f">Date<span class="req">*</span><input id="${id("date")}" type="date" data-t="${i}" data-k="date" value="${esc(t.date)}" ${ro}></label>
       <label class="f">Start<span class="req">*</span><input id="${id("st")}" type="time" data-t="${i}" data-k="start" value="${esc(t.start)}" ${ro}></label>
       <label class="f">End<span class="req">*</span><input id="${id("en")}" type="time" data-t="${i}" data-k="end" value="${esc(t.end)}" ${ro}></label>
       ${ro?"":`<div class="span-all quick"><span>Quick fill:</span><button type="button" data-q="${i}" data-s="12:30" data-e="15:30">Sun after service 12:30–3:30pm</button><button type="button" data-q="${i}" data-s="14:00" data-e="17:00">Sat 2–5pm</button><button type="button" data-q="${i}" data-s="20:00" data-e="22:00">Weeknight 8–10pm</button></div>`}
       <label class="f">Venue<select id="${id("ven")}" data-t="${i}" data-k="venue" ${ro}>${sel(VENUES,t.venue)}</select></label>
-      <label class="f span-all">Sign-up form link <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">(optional, e.g. a Google Form)</span><input id="${id("rl")}" data-t="${i}" data-k="regLink" type="url" value="${esc(t.regLink||"")}" placeholder="https://forms.gle/..." ${ro}></label>
       <label class="f">Venue details<input id="${id("vd")}" data-t="${i}" data-k="venueDetail" value="${esc(t.venueDetail)}" placeholder="${t.venue==="External Venue"?"Name and address":"Main hall, room, etc."}" ${ro}></label>
       <div class="span-all notes" id="${id("chk")}" aria-live="polite"></div>
     </div></fieldset>
@@ -1263,7 +1276,8 @@ function refreshDerived(only){
   f.trainings.forEach((_,i)=>paint(i));
   const n=f.trainings.length, want=Number(f.frequency)||0;
   const cn=$("#countnote"); if(cn) cn.textContent=n<want?`${n} of ${want} trainings added`:`${n} trainings planned`;
-  const qn=$("#quota"); if(qn){const lo=QMIN(),hi=QMAX();const g=MIN(S.key);if(g?.isLead){const rows=quotaRows(g,f.trainings),bad=rows.some(r=>(r.need&&r.n<lo&&!(f.lowReq?.[r.m.key]?.ask&&f.lowReq[r.m.key].status!=="declined"))||r.n>hi);qn.className="span-all note small "+(bad?"warn":"ok");const LR=f.lowReq||{};rows.forEach(r=>{const bx=document.querySelector(`[data-lrbox="${r.m.key}"]`);if(bx)bx.hidden=!(r.need&&r.n<lo)});qn.innerHTML=`<b>${lo}–${hi} trainings for each ministry.</b> Choose the ministry and team for each training below.<div class="qrows">${rows.map(r=>`<span class="qrow ${r.n>hi?"over":r.need&&r.n<lo?"under":"done"}"><span class="mtag" style="background:${mColor(r.m.key)[0]};color:${mColor(r.m.key)[1]}">${esc(r.m.name)}</span> <b>${r.n}</b>/${hi}${r.n>hi?" · too many":r.need&&r.n<lo?(LR[r.m.key]?.ask&&LR[r.m.key]?.status!=="declined"?(LR[r.m.key]?.status==="approved"?" · fewer approved":" · fewer requested"):` · ${lo-r.n} more needed`):" ✓"}</span>`).join("")}</div>`}}
+  const qn=$("#quota"); if(qn){const lo=QMIN(),hi=QMAX();const g=MIN(S.key);if(g?.isLead){const rows=quotaRows(g,f.trainings),LR=f.lowReq||{},bad=rows.some(r=>(r.need&&r.n<lo&&!(LR[r.m.key]?.ask&&LR[r.m.key].status!=="declined"))||r.n>hi);qn.className="span-all qbar "+(bad?"warn":"ok");let anyLow=false;rows.forEach(r=>{const bx=document.querySelector(`[data-lrbox="${r.m.key}"]`),show=r.need&&r.n<lo;if(bx)bx.hidden=!show;if(show)anyLow=true});const lw=$("#lowreq");if(lw)lw.hidden=!anyLow;
+    qn.innerHTML=`<span class="qlabel">${bad?"⚠":"✓"} ${lo}–${hi} per ministry</span>${rows.map(r=>{const [bg,fg]=mColor(r.m.key),lr=LR[r.m.key],st=r.n>hi?"too many":r.need&&r.n<lo?(lr?.ask&&lr.status!=="declined"?(lr.status==="approved"?"fewer approved":"fewer requested"):`${lo-r.n} more`):"";return `<span class="qrow ${r.n>hi?"over":r.need&&r.n<lo&&!(lr?.ask&&lr.status!=="declined")?"under":"done"}" style="background:${bg};color:${fg}">${esc(r.m.name)} <b>${r.n}/${hi}</b>${st?` <em>· ${st}</em>`:" ✓"}</span>`}).join("")}`}}
   const sp=$("#spreadnote"); if(sp){const miss=spreadIssues(f);sp.className="note small "+(miss.length?"warn":"info");sp.textContent=want?`Spread: ${want} trainings means ${spreadWord(want)}${periods(want).length?` (${periods(want).map(p=>p.name.split(" ")[0]).join(", ")})`:""}, so the team isn't rushing at year end.${miss.length?` Nothing planned yet in: ${miss.join(", ")}.`:""}`:""}
   const tk=$("#taken"); if(tk){const es=allEntries(S.year).filter(e=>e.k!==S.key);tk.innerHTML=es.length?es.map(e=>`<span class="chip"><b>${esc(fmtDate(e.t.date))}</b> · ${esc(minName(e.k))}</span>`).join(""):`<span class="muted small">No other ministry has saved dates yet.</span>`}
   const clashes=f.trainings.reduce((a,t,i)=>a+checksFor(S.key,t,S.year,i,f).filter(x=>x[0]==="bad").length,0);
@@ -1476,7 +1490,8 @@ function timelineSvg(y,entries,clashKeys){
   return `<svg viewBox="0 0 960 ${Hh}" role="img" aria-label="${y} training timeline by ministry">${g}</svg>`;
 }
 function renderCalendar(){
-  const v=$("#view-calendar"), y=S.year, entries=allEntries(y), groups=proposals(y);
+  const v=$("#view-calendar"), y=S.year, cf=S.calF||{}, inCF=e=>(!cf.lead||e.p.ministry===cf.lead)&&(!cf.min||unitParts(e.k).some(x=>baseOf(x)===cf.min));
+  const entries=allEntries(y).filter(inCF), groups=proposals(y).filter(g=>g.list.some(inCF));
   const clashKeys=new Set(groups.flatMap(g=>g.list.map(e=>e.key))), nMove=groups.reduce((a,g)=>a+g.move.length,0);
   const canApply=e=>S.isAdmin||(S.canWrite&&(S.key===e.k||curId()===e.id));
   const conflictHtml=groups.map(g=>{
@@ -1490,17 +1505,23 @@ function renderCalendar(){
   let body="",lastM=-1;
   for(const e of entries){const m=pd(e.t.date).getMonth();if(m!==lastM){body+=`<tr class="month"><td colspan="5">${MONL[m]} ${y}</td></tr>`;lastM=m}
     const code=wf(e.p,S.reviews[e.id]);
-    body+=`<tr><td class="date">${esc(fmtDate(e.t.date))}<div class="muted small">${esc(fmtTime(e.t.start))}${e.t.end?"–"+esc(fmtTime(e.t.end)):""}</div></td><td><b class="${MIN(baseOf(e.k))?.parent?"childname":""}">${esc(minName(e.k))}</b> #${e.i+1}${langTag(e.t)?` <span class="pill none">${esc(langTag(e.t))}</span>`:""}<div class="muted small">${esc(courseLabel(e.k,e.t))}</div></td><td>${esc(e.t.pic)}<div class="muted small">${esc([e.t.venue,e.t.venueDetail].filter(Boolean).join(" · "))}</div></td><td>${pill(code)}</td><td>${clashKeys.has(e.key)?`<span class="pill bad">Clash</span>`:(()=>{const L=life(e.t,code);return ["held","due","overdue","unfulfilled","request","cancelled"].includes(L.k)?lifePill(L):""})()}</td></tr>`}
+    body+=`<tr><td class="date" style="box-shadow:inset 4px 0 0 ${laneColor(e.k)}">${esc(fmtDate(e.t.date))}<div class="muted small">${esc(fmtTime(e.t.start))}${e.t.end?"–"+esc(fmtTime(e.t.end)):""}</div></td><td>${minTags(e.k)} <span class="muted small">#${e.i+1}</span>${langTag(e.t)?` <span class="pill none">${esc(langTag(e.t))}</span>`:""}<div class="muted small">${esc(courseLabel(e.k,e.t))}</div></td><td>${esc(e.t.pic)}<div class="muted small">${esc([e.t.venue,e.t.venueDetail].filter(Boolean).join(" · "))}</div></td><td>${pill(code)}</td><td>${clashKeys.has(e.key)?`<span class="pill bad">Clash</span>`:(()=>{const L=life(e.t,code);return ["held","due","overdue","unfulfilled","request","cancelled"].includes(L.k)?lifePill(L):""})()}</td></tr>`}
   v.innerHTML=pageHead(`${y} Training Calendar`,`Every ministry's saved training dates on one timeline. Ministries can share a date. A clash is flagged only when two trainings overlap in time (7am–10pm) and either share people or have no attendee list yet; each clash comes with a proposed new time or date.`)+
-  `<div class="card row spread"><label class="f" style="display:flex;align-items:center;gap:8px">Year<select id="cal-year" style="width:auto;margin:0">${S.cfg.years.map(x=>`<option ${x===y?"selected":""}>${x}</option>`).join("")}</select></label>
+  `<div class="card row spread"><div class="row calf"><label class="f" style="display:flex;align-items:center;gap:8px">Year<select id="cal-year" style="width:auto;margin:0">${S.cfg.years.map(x=>`<option ${x===y?"selected":""}>${x}</option>`).join("")}</select></label>
+    <select id="cal-lead" aria-label="Filter by lead"><option value="">All leads</option>${orderedLeads().map(g=>`<option value="${g.key}" ${cf.lead===g.key?"selected":""}>${esc(g.name)}</option>`).join("")}</select>
+    <select id="cal-min" aria-label="Filter by ministry"><option value="">All ministries</option>${orderedMins(false).filter(m=>!m.group&&m.active!==false).map(m=>`<option value="${m.key}" ${cf.min===m.key?"selected":""}>${esc(m.name)}</option>`).join("")}</select>
+    ${cf.lead||cf.min?`<button class="btn small ghost" type="button" id="cal-clear">Clear</button>`:""}</div>
     <div class="row"><span class="pill sub">${entries.length} trainings</span>${groups.length?`<span class="pill bad">${groups.length} clash${groups.length>1?"es":""} · ${nMove} to move</span>`:entries.length?`<span class="pill ok">No clashes</span>`:""}
     <button class="btn icon" type="button" id="cal-pdf" title="Download calendar (PDF)" aria-label="Download calendar (PDF)">${ICON.pdf}</button></div></div>
   ${groups.length?sec("clashes","","Clashes to Resolve","",`<span class="pill bad">${groups.length}</span>`,conflictHtml):""}
-  ${sec("timeline","","Timeline","","",`<div class="tl">${timelineSvg(y,entries,clashKeys)}<div class="legend">${[...new Set(entries.map(e=>e.k))].map(k=>`<span><i style="background:${laneColor(k)}"></i>${esc(minName(k))}</span>`).join("")}<span><i style="background:#fff;border:2px solid #7B847D;width:8px;height:8px"></i>Draft</span><span><i style="background:#fff;border:2px solid #9C0006;width:10px;height:10px"></i>Clash</span><span><i style="background:#D9B45A;border-radius:0;width:2px;height:10px"></i>Today</span></div></div>`)}
+  ${sec("timeline","","Timeline","","",`<div class="tl">${timelineSvg(y,entries,clashKeys)}<div class="legend">${[...new Set(entries.flatMap(e=>unitParts(e.k)))].map(k=>`<span><i style="background:${laneColor(k)}"></i>${esc(minName(k))}</span>`).join("")}<span><i style="background:#fff;border:2px solid #7B847D;width:8px;height:8px"></i>Draft</span><span><i style="background:#fff;border:2px solid #9C0006;width:10px;height:10px"></i>Clash</span><span><i style="background:#D9B45A;border-radius:0;width:2px;height:10px"></i>Today</span></div></div>`)}
   ${sec("schedule","","Schedule","",`<span class="small muted">${entries.length}</span>`,entries.length?`<div class="tablewrap"><table><thead><tr><th>Date / Time</th><th>Ministry / Course</th><th>PIC / Venue</th><th>Plan</th><th></th></tr></thead><tbody>${body}</tbody></table></div>`:`<div class="empty">No trainings saved for ${y} yet. They appear here as ministries save their plans.</div>`)}`;
   v.querySelectorAll("details.sec").forEach(d=>d.addEventListener("toggle",()=>{S.open[d.dataset.sec]=d.open}));
   $("#cal-year").onchange=e=>{if(S.dirty&&!confirmLeave())return e.target.value=S.year;S.year=+e.target.value;loadForm();renderAll()};
   $("#cal-pdf").onclick=e=>pdfOut(()=>calendarPdf(y),`TOW-Training-Calendar-${y}`,e.currentTarget);
+  $("#cal-lead").onchange=e=>{S.calF=Object.assign({},cf,{lead:e.target.value});renderCalendar()};
+  $("#cal-min").onchange=e=>{S.calF=Object.assign({},cf,{min:e.target.value});renderCalendar()};
+  $("#cal-clear")?.addEventListener("click",()=>{S.calF={};renderCalendar()});
   v.querySelectorAll("[data-move]").forEach(b=>b.onclick=()=>{const [id,i,to,st,en]=b.dataset.move.split("|");applyMove(id,+i,to,b,st,en)});
 }
 
