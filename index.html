@@ -185,6 +185,13 @@ select:disabled{cursor:default;background-image:none;padding-right:9px}
 .lowhead{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .mt-lg{font-size:12px;font-weight:600;display:inline-block}
 .calf{gap:8px}.calf select{width:auto;margin:0;max-width:190px}
+.mintabs{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.mintab{display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-width:150px;padding:8px 14px;border-radius:10px;border:1.5px solid var(--line);background:var(--white);cursor:pointer;text-align:left;font:inherit}
+.mintab .mt-name{font-weight:700;font-size:13px;color:var(--ink)}.mintab .mt-meta{font-size:11px;color:var(--muted)}
+.mintab:hover{border-color:var(--mfg)}.mintab.on{background:var(--mbg);border-color:var(--mfg);box-shadow:inset 4px 0 0 var(--mfg)}.mintab.on .mt-name{color:var(--mfg)}
+.usep{flex-basis:100%;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-top:4px}
+.uchip.other{border-style:dashed}
+.paper.slim{padding:6px 10px;background:transparent;border-style:dashed}.paper.slim .pt{flex:1;color:var(--muted)}
 .mtags .mtag{display:inline-block!important;white-space:nowrap!important;overflow:visible!important}
 .mtag{font-size:10.5px;line-height:1.5;padding:0 7px;border-radius:999px;font-weight:500}
 .lcount{display:inline-block;min-width:15px;height:15px;line-height:15px;padding:0 4px;margin-left:3px;border-radius:999px;background:var(--brand);color:#fff;font-size:9.5px;font-weight:700;text-align:center;vertical-align:super}
@@ -557,7 +564,7 @@ function unitsOf(m){
 }
 let _uSrc=null,_uAll=[],_uSig="";
 function allUnits(){if(_uSrc!==S.cfg.ministries||_uSig!==JSON.stringify(S.cfg.ministries.map(m=>[m.key,!!m.combined,m.only,m.parent,m.name,m.pic,m.picEn,m.picZh]))){_uSig=JSON.stringify(S.cfg.ministries.map(m=>[m.key,!!m.combined,m.only,m.parent,m.name,m.pic,m.picEn,m.picZh]));_uSrc=S.cfg.ministries;_uAll=S.cfg.ministries.flatMap(unitsOf)}return _uAll}
-const MIN=k=>(String(k||"").includes("+")?comboUnit(k):null)||allUnits().find(u=>u.key===k)||mins().find(m=>m.key===k)||(String(k).startsWith("ld")?allLeads().find(g=>g.key===k):undefined);
+const MIN=k=>(String(k||"").includes("+")?comboUnit(k):null)||allUnits().find(u=>u.key===k)||mins().find(m=>m.key===k)||(String(k).startsWith("mn")?allMinGroups().find(g=>g.key===k):undefined)||(String(k).startsWith("ld")?allLeads().find(g=>g.key===k):undefined);
 const baseOf=k=>MIN(k)?.base||k;
 /* combined training: several teams in one key, e.g. "youth+ya" */
 const _combo={};
@@ -583,7 +590,7 @@ const holidays=y=>(S.cfg.holidays[String(y)]||[]);
 const laneColor=k=>mColor(baseOf(unitParts(k)[0]||k))[1];
 const minTags=k=>unitParts(k).map(x=>{const [bg,fg]=mColor(baseOf(x));return `<span class="mtag mt-lg" style="background:${bg};color:${fg}">${esc(minName(x))}</span>`}).join(" ");
 const dueDate=y=>`${y-1}-${String(S.cfg.dueMonth).padStart(2,"0")}-${String(S.cfg.dueDay).padStart(2,"0")}`;
-const dueFor=(y,k)=>(k&&S.cfg.dueExt&&S.cfg.dueExt[y+"_"+k])||dueDate(y);
+const dueFor=(y,k)=>(k&&S.cfg.dueExt&&(S.cfg.dueExt[y+"_"+k]||S.cfg.dueExt[y+"_"+(MIN(k)?.leadKey||"")]))||dueDate(y);
 function blankTraining(k){const m=MIN(k);const u1=m?.isLead&&m.units.length===1?m.units[0]:null;return {unit:u1?u1.key:"",team:u1?u1.team:(m?.team||""),headcount:"",pic:m?.pic||"",course:"",customTitle:"",covers:"",outcome:"",date:"",start:"",end:"",venue:VENUES[0],venueDetail:"",trainerType:"Internal",trainer:"",format:FORMATS[0],cost:{},costNotes:"",delivery:{status:"Planned"}}}
 function blankPlan(k,y){const m=MIN(k);return {ministry:k,year:y,leadPlan:!!m?.isLead,pic:m?.pic||"",coPics:"",frequency:m?.isLead?m.freq:(m?.freq||4),freqReason:"",goal:"",trainings:[],status:"none"}}
 
@@ -591,7 +598,7 @@ function blankPlan(k,y){const m=MIN(k);return {ministry:k,year:y,leadPlan:!!m?.i
 /* ---- lead groups: one plan per ministry lead, shared 3–4 trainings across all their teams ---- */
 const QMIN=()=>Number(S.cfg.minPerLead)||3, QMAX=()=>Number(S.cfg.maxPerLead)||4;
 const mOfT=(t,k)=>{const u=MIN(t.unit||k);return u?.base||u?.key||k};
-function quotaRows(g,trainings){return g.ministries.map(m=>({m,n:(trainings||[]).filter(t=>(t.unit?unitParts(t.unit).some(x=>(MIN(x)?.base||x)===m.key):mOfT(t)===m.key)&&t.delivery?.status!=="Cancelled").length,need:m.kpi!==false}))}
+function quotaRows(g,trainings){const inM=(t,m)=>t.delivery?.status!=="Cancelled"&&(t.unit?unitParts(t.unit).some(x=>(MIN(x)?.base||x)===m.key):false);const ext=m=>!g.isMin?0:Object.entries(S.plans).filter(([id,p])=>p.year===S.year&&!p.archived&&p.ministry!==g.key&&MIN(p.ministry)?.isMin).reduce((a,[,p])=>a+(p.trainings||[]).filter(t=>inM(t,m)).length,0);return g.ministries.map(m=>({m,ext:ext(m),n:ext(m)+(trainings||[]).filter(t=>(t.unit?unitParts(t.unit).some(x=>(MIN(x)?.base||x)===m.key):mOfT(t)===m.key)&&t.delivery?.status!=="Cancelled").length,need:m.kpi!==false}))}
 const quotaMax=g=>QMAX()*g.ministries.length;
 const slug=s=>String(s||"").toLowerCase().replace(/[^a-z0-9]/g,"");
 const initials=n=>String(n||"?").replace(/^Ps\.\s*/,"").split(/\s+/).filter(Boolean).map(w=>w[0]).join("").slice(0,2).toUpperCase();
@@ -606,6 +613,13 @@ function allLeads(){
   return [...map.values()].map(g=>Object.assign(g,{freq:QMAX()*(g.ministries.filter(m=>m.active!==false).length||g.ministries.length),short:initials(g.name),team:"",ministries:g.ministries.filter(m=>m.active!==false).length?g.ministries.filter(m=>m.active!==false):g.ministries})).sort(leadSort);
 }
 const orderedLeads=(activeOnly=true)=>allLeads().filter(g=>!activeOnly||g.active);
+/* one plan per ministry: "mn"+ministry key; behaves like a lead plan for a single ministry */
+function allMinGroups(){return allLeads().flatMap(g=>g.ministries.map(m=>({key:"mn"+m.key,isLead:true,isMin:true,mkey:m.key,name:m.name,pic:g.pic||m.pic,leadKey:g.key,leadName:g.name,ministries:[m],units:unitsOf(m),kpi:m.kpi!==false&&m.active!==false,active:m.active!==false&&g.active,freq:QMAX(),short:initials(m.name),team:""})))}
+const orderedMinGroups=(activeOnly=true)=>allMinGroups().filter(g=>!activeOnly||g.active);
+const minGroupsOfLead=lk=>allMinGroups().filter(g=>g.leadKey===lk&&g.active);
+const leadOfKey=k=>{const m=MIN(k);return m?.isMin?allLeads().find(l=>l.key===m.leadKey):m?.isLead?m:null};
+function chipUnits(g){if(!g?.isMin)return g?.units||[];const own=g.units,l=allLeads().find(x=>x.key===g.leadKey);return own.concat((l?.units||[]).filter(u=>!own.some(o=>o.key===u.key)))}
+const isLegacy=(id,p)=>/^\d{4}_ld/.test(id)&&p&&!p.archived;
 const leadOfUnit=k=>allLeads().find(g=>g.units.some(u=>u.key===k));
 const minsLine=g=>g.ministries.map(m=>m.name).join(" · ");
 const PASTEL=[["#E3F0FB","#2C5378"],["#FDE8EC","#8A3348"],["#E6F5EA","#2F6B41"],["#FFF1DC","#80531A"],["#EFE8FA","#5A3F86"],["#E0F4F3","#226461"],["#FCEBDF","#8A4A22"],["#F4F0D9","#6B5E1C"],["#EAEFF4","#3F4E5E"]];
@@ -668,7 +682,7 @@ const withLog=(p,e)=>[...((p&&p.log)||[]),e].slice(-300);
 /* ================= Checks ================= */
 function allEntries(y){
   const out=[];
-  for(const [id,p] of Object.entries(S.plans)){ if(p.year!==y||!MIN(p.ministry))continue; (p.trainings||[]).forEach((t,i)=>{ if(t.date&&t.delivery?.status!=="Cancelled") {const kk=t.unit||p.ministry;if(MIN(kk))out.push({id,k:kk,i,t,p,key:id+"#"+i})} }) }
+  for(const [id,p] of Object.entries(S.plans)){ if(p.year!==y||p.archived||!MIN(p.ministry))continue; (p.trainings||[]).forEach((t,i)=>{ if(t.date&&t.delivery?.status!=="Cancelled") {const kk=t.unit||p.ministry;if(MIN(kk))out.push({id,k:kk,i,t,p,key:id+"#"+i})} }) }
   return out.sort((a,b)=>a.t.date.localeCompare(b.t.date)||a.k.localeCompare(b.k));
 }
 /* ---- clashes: same date + overlapping time (7am–10pm), cleared when attendee lists share no one ---- */
@@ -901,8 +915,8 @@ async function decideRequest(pid,i,approve){
 }
 function actionItems(y){
   const it={notsub:[],review:[],requests:[],upcoming:[],due:[],overdue:[],unfulfilled:[]};
-  orderedLeads().forEach(u=>{const id=docId(y,u.key),p=S.plans[id];if(u.kpi&&!(p&&p.firstSubmittedAt))it.notsub.push({u,p:p||{pic:u.pic},id,code:wf(p,S.reviews[id])})});
-  for(const u of orderedLeads()){const id=docId(y,u.key),p=S.plans[id];if(!p)continue;const code=wf(p,S.reviews[id]);
+  orderedMinGroups().forEach(u=>{const id=docId(y,u.key),p=S.plans[id];if(u.kpi&&!(p&&p.firstSubmittedAt))it.notsub.push({u,p:p||{pic:u.pic},id,code:wf(p,S.reviews[id])})});
+  for(const u of orderedMinGroups()){const id=docId(y,u.key),p=S.plans[id];if(!p)continue;const code=wf(p,S.reviews[id]);
     if(["review","edit_requested","meeting"].includes(code)) it.review.push({u,p,id,code});
     (p.trainings||[]).forEach((t,i)=>{const L=life(t,code),x={u,p,t,i,L,id,code};
       if(t.request) it.requests.push(x); else if(it[L.k]) it[L.k].push(x)});
@@ -971,7 +985,7 @@ function inviteText(k,t,i){
 function picNoticeText(k,y,code,r){
   const p=S.plans[docId(y,k)]||{}, who=p.pic||MIN(k)?.pic||"";
   const next={approved:"view the approved plan and send the invites to your team",changes:"update the plan and submit it again",reopened:"make your edits and submit it again",pic_review:"review the changes, then accept them or request a discussion",meeting:"arrange a meeting with leadership to discuss the plan"}[code]||"view the plan";
-  return [`Hi ${who},`,"",`${Object.values(S.plans[docId(y,k)]?.lowReq||{}).filter(r=>r.ask&&r.status&&r.status!=="pending").map(r=>`Fewer trainings for ${r.name}: ${r.status==="approved"?"approved":"not approved, please add more"}${r.note?` (${r.note})`:""}.\n`).join("")}Leadership has reviewed ${MIN(k)?.isLead?`your ${y} ministry training plan`:`the ${y} ${minName(k)} training plan`}.`,`Status: *${WF[code][0]}*`,r?.comment?`Comment: ${r.comment}`:"","",`Please open the Ministry Training Planner to ${next}.`,"Thank you!"].filter((l,i,a)=>l!==""||a[i-1]!=="").join("\n");
+  return [`Hi ${who},`,"",`${Object.values(S.plans[docId(y,k)]?.lowReq||{}).filter(r=>r.ask&&r.status&&r.status!=="pending").map(r=>`Fewer trainings for ${r.name}: ${r.status==="approved"?"approved":"not approved, please add more"}${r.note?` (${r.note})`:""}.\n`).join("")}Leadership has reviewed ${MIN(k)?.isMin?`your ${y} ${MIN(k).name} training plan`:MIN(k)?.isLead?`your ${y} ministry training plan`:`the ${y} ${minName(k)} training plan`}.`,`Status: *${WF[code][0]}*`,r?.comment?`Comment: ${r.comment}`:"","",`Please open the Ministry Training Planner to ${next}.`,"Thank you!"].filter((l,i,a)=>l!==""||a[i-1]!=="").join("\n");
 }
 function waBox(id,text,title){
   return `<div class="wa"><div class="row spread"><b class="small" style="color:var(--green)">${esc(title)}</b>
@@ -982,12 +996,16 @@ function bindCopy(root){root.querySelectorAll("[data-copy]").forEach(b=>b.onclic
 
 /* ================= Plan Form ================= */
 function loadForm(){
-  if(S.key&&MIN(S.key)?.unit&&!S.plans[curId()]){const g=leadOfUnit(S.key);if(g)S.key=g.key}
+  if(S.key&&String(S.key).startsWith("ld")){const gs=minGroupsOfLead(S.key);S.key=gs[0]?.key||""}
+  if(S.key&&!String(S.key).startsWith("mn")&&MIN(S.key)&&!MIN(S.key).isLead){const b=MIN(S.key).base||S.key;if(MIN("mn"+b))S.key="mn"+b}
   if(S.key&&MIN(S.key)&&!MIN(S.key).unit&&!MIN(S.key).isLead&&!S.plans[curId()]){S.key=""}
-  if(!S.key&&S.uid){const g=orderedLeads().find(g=>g.pic===S.uid);if(g)S.key=g.key}
+  if(!S.key&&S.uid){const g=orderedLeads().find(g=>g.pic===S.uid);if(g)S.key=minGroupsOfLead(g.key)[0]?.key||""}
   if(!S.key||!MIN(S.key)){S.form=null;return}
   const p=S.plans[curId()];
   S.form=p?clone(p):blankPlan(S.key,S.year);
+  if(!p){const g=MIN(S.key),lid=g?.isMin?docId(S.year,g.leadKey):null,lp=lid&&S.plans[lid];
+    if(isLegacy(lid,lp)){const mine=(lp.trainings||[]).filter(t=>(MIN(unitParts(t.unit)[0])?.base||unitParts(t.unit)[0])===g.mkey).map(clone);
+      if(mine.length){S.form.trainings=mine;S.form.pic=lp.pic||S.form.pic;S.form.coPics=lp.coPics||"";S.form.goal=lp.goal||"";if(lp.lowReq?.[g.mkey])S.form.lowReq={[g.mkey]:clone(lp.lowReq[g.mkey])};S.form.fromLegacy=true}}}
   S.form.trainings=S.form.trainings||[];
   S.dirty=false;S.remoteChanged=false;S.leaderEdit=false;
 }
@@ -1001,14 +1019,17 @@ function pageHead(title,text){return `<div class="pagehead"><h2>${esc(title)}</h
 function renderForm(){
   const v=$("#view-form");
   const yearOpts=S.cfg.years.map(y=>`<option value="${y}" ${y===S.year?"selected":""}>${y}</option>`).join("");
-  let html=pageHead("Yearly Ministry Training Plan",`Each ministry plans ${QMIN()}–${QMAX()} trainings a year, ideally ${spreadWord(QMAX())}. Leads with more than one ministry fill in one plan and choose the ministry and team for each training. Ministries may share a date as long as the times or people don't overlap. Submit your plan by <b>${esc(fmtLong(dueFor(S.year,S.key)))}</b>${S.cfg.dueExt?.[S.year+"_"+S.key]?" (extended)":""}. Your delivery counts toward your yearly KPI (Ministry Training, 10 points).`);
+  let html=pageHead("Yearly Ministry Training Plan",`Each ministry plans ${QMIN()}–${QMAX()} trainings a year and is submitted on its own. Submit your plan by <b>${esc(fmtLong(dueFor(S.year,S.key)))}</b>${S.cfg.dueExt?.[S.year+"_"+S.key]?" (extended)":""}. Your delivery counts toward your yearly KPI (Ministry Training, 10 points).`);
   if(!S.canWrite) html+=`<div class="note warn">You can view plans but not save them.</div>`;
   const pickBody=`<div class="grid">${pickerHtml()}<label class="f">Plan year<select id="sel-year">${yearOpts}</select></label></div>
-    <div class="paper"><span class="pi">${ICON.print}</span><span class="pt"><b>Prefer paper?</b>Print the form, fill it in by hand and hand it to the church office.</span>
+    <div class="paper slim"><span class="pt small">Prefer paper? Print the form and hand it to the church office.</span>
     <div class="row"><button class="btn icon" type="button" id="btn-blankpdf" title="Download printable form (PDF)" aria-label="Download printable form (PDF)">${ICON.print}</button>
     ${S.key&&S.plans[curId()]?`<button class="btn icon" type="button" id="btn-planpdf" title="Download this plan (PDF)" aria-label="Download this plan (PDF)">${ICON.pdf}</button>`:""}</div></div>`;
-  html+=sec("pick","Step 1","Ministry Lead & Year","",S.key?`<span class="small muted">${esc(minFull(S.key))} · ${S.year}</span>`:"",pickBody);
-  if(!S.key||!MIN(S.key)){v.innerHTML=html+`<div class="card empty">Choose your ministry above to open its training plan.</div>`;bindForm();$("#savebar").hidden=true;return}
+  const LG=leadOfKey(S.key), tabs=LG?minGroupsOfLead(LG.key):[];
+  const tabHtml=tabs.length?`<div class="mintabs" role="tablist" aria-label="Your ministries">${tabs.map(g=>{const id=docId(S.year,g.key),p=S.plans[id],c=wf(p,S.reviews[id]),[bg,fg]=mColor(g.mkey),n=quotaRows(g,p?.trainings||[])[0]?.n||0;return `<button type="button" role="tab" class="mintab ${g.key===S.key?"on":""}" aria-selected="${g.key===S.key}" data-mtab="${g.key}" style="--mbg:${bg};--mfg:${fg}"><span class="mt-name">${esc(g.name)}</span><span class="mt-meta">${n}/${QMAX()} · ${esc(WF[c]?.[0]||"Not started")}</span></button>`}).join("")}</div>`:"";
+  html+=sec("pick","Step 1","Ministry Lead & Year","",LG?`<span class="small muted">${esc(LG.name)} · ${S.year}</span>`:"",pickBody+tabHtml);
+  if(S.isAdmin&&Object.entries(S.plans).some(([id,p])=>isLegacy(id,p)))html+=`<div class="note warn row spread"><span><b>Old combined plans found.</b> Some leads saved one plan for all their ministries. Move them into separate ministry plans so each can be submitted and approved on its own. Status and approvals are kept.</span><button class="btn small" type="button" id="btn-migrate">Move to ministry plans</button></div>`;
+  if(!S.key||!MIN(S.key)){v.innerHTML=html+`<div class="card empty">Choose your name above to open your ministry plans.</div>`;bindForm();$("#savebar").hidden=true;return}
 
   const f=S.form, m=MIN(S.key), saved=S.plans[curId()], rv=S.reviews[curId()], code=curCode(), ed=formEditable(), ro=ed?"":"disabled";
   html+=statusPanel(code,saved,rv);
@@ -1018,7 +1039,7 @@ function renderForm(){
       <div class="span-all qbar" id="quota"></div>
       <label class="f">Ministry lead<span class="req">*</span><input id="p-pic" data-p="pic" value="${esc(f.pic)}" list="staff-list" ${ro}></label>
       <label class="f">Co-PICs / helpers<input id="p-copics" data-p="coPics" value="${esc(f.coPics)}" placeholder="e.g. team PICs who help coordinate" ${ro}></label>
-      <div class="span-all"><span class="f" style="display:block;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--label)">Ministries & teams you lead</span><div class="chips">${m.units.map(u=>`<span class="chip">${esc(u.name)}${u.pic&&u.pic!==m.pic?` · ${esc(u.pic)}`:""}</span>`).join("")}</div></div>
+      ${f.fromLegacy?`<div class="span-all note info small">These trainings were copied from your earlier combined plan. Check them, then save or submit this ministry.</div>`:""}
       <div class="span-all lowgrid" id="lowreq" hidden>${m.ministries.filter(x=>x.kpi!==false).map(x=>{const r=(f.lowReq||{})[x.key]||{},[bg,fg]=mColor(x.key);return `<div class="lowreq" data-lrbox="${x.key}" style="border-left-color:${fg}" hidden>
         <div class="lowhead"><span class="mtag" style="background:${bg};color:${fg}">${esc(x.name)}</span><span class="small muted">below ${QMIN()} trainings</span></div>
         <label class="ck small"><input type="checkbox" data-lr="${x.key}" ${r.ask?"checked":""} ${ro}> Ask leadership to approve fewer</label>
@@ -1041,11 +1062,11 @@ function renderForm(){
     <details class="plain"><summary>Dates already taken by other ministries in ${S.year}</summary><div class="chips" id="taken"></div></details>
     ${ed&&suggestFor(S.key).length&&S.year===2027&&f.trainings.length===0?`<div class="note info row spread"><span>Start from the suggested 2027 dates and courses, then adjust.</span><button class="btn small" id="btn-suggest" type="button">Fill suggested dates</button></div>`:""}
     ${paperBlock(saved)}`;
-  html+=sec("plan","Step 2","Plan Details","",`<span class="small muted">${f.trainings.length} of ${want} trainings</span>`,pBody);
+  html+=sec("plan","Step 2",m.isMin?`${m.name} · Plan Details`:"Plan Details","",`<span class="small muted">${f.trainings.length} of ${m.isMin?QMAX():want} trainings</span>`,pBody);
   // trainings
-  html+=`<div class="stephead"><span class="stepnum">3</span><b>Trainings</b><div class="row"><button class="btn small ghost" type="button" id="btn-expand">Expand all</button><button class="btn small ghost" type="button" id="btn-collapse">Collapse all</button></div></div><div class="step3">`;
+  html+=`<div class="stephead"><span class="stepnum">3</span><b>${m.isMin?esc(m.name)+" ":""}Trainings</b><div class="row"><button class="btn small ghost" type="button" id="btn-expand">Expand all</button><button class="btn small ghost" type="button" id="btn-collapse">Collapse all</button></div></div><div class="step3">`;
   f.trainings.forEach((t,i)=>{html+=trainingSec(t,i,ro,code)});
-  html+=`<div class="row">${ed&&!(m.isLead&&f.trainings.length>=quotaMax(m))?`<button class="btn" id="btn-add" type="button">+ Add Training #${f.trainings.length+1}</button>`:ed&&m.isLead?`<span class="small muted">Every ministry has its maximum of ${QMAX()} trainings.</span>`:""}<span class="muted small" id="countnote"></span></div></div>`;
+  html+=`<div class="row">${ed&&!(m.isLead&&f.trainings.length>=quotaMax(m))?`<button class="btn" id="btn-add" type="button">+ Add Training #${f.trainings.length+1}</button>`:ed&&m.isLead?`<span class="small muted">This ministry has its maximum of ${QMAX()} trainings.</span>`:""}<span class="muted small" id="countnote"></span></div></div>`;
   html+=historyBlock(saved);
   html+=`<datalist id="staff-list">${S.cfg.staff.map(s=>`<option value="${esc(s.replace(/\s*\(.*\)$/,""))}">`).join("")}</datalist>`;
   v.innerHTML=html;
@@ -1069,7 +1090,7 @@ function statusPanel(code,saved,rv){
         <button class="btn warn" type="button" data-lead="changes">Request Changes</button>
         ${code==="edit_requested"?`<button class="btn" type="button" data-lead="reopened">Allow PIC to Edit</button>`:""}
       </div>`}
-      ${rv?.decision&&["approved","changes","reopened","pic_review","meeting"].includes(code)?waBox("wa-pic",picNoticeText(S.key,S.year,code,rv),"Message to the ministry lead (WhatsApp)"):""}`;
+      ${rv?.decision&&["approved","changes","reopened","pic_review","meeting"].includes(code)?`<details class="plain"><summary>WhatsApp message to the ministry lead</summary>${waBox("wa-pic",picNoticeText(S.key,S.year,code,rv),"Message to the ministry lead (WhatsApp)")}</details>`:""}`;
     return sec("lead","Leadership","Review & Decision","",pill(code),body,"lead-panel");
   }
   // PIC view
@@ -1094,11 +1115,15 @@ function trainingSec(t,i,ro,code){
   const dStat=delivery.status||"Planned";
   const past=t.date&&t.date<=today();
   const L=life(t,code);
-  const meta=`${t.date?lifePill(L):""}<span class="small money" id="${id("total")}"></span>${ro?"":`<button class="btn small ghost" type="button" data-rm="${i}">Remove</button>`}`;
+  const meta=`${t.date?lifePill(L):""}<span class="small money" id="${id("total")}"></span>${ro?"":`<button class="btn small ghost" type="button" data-dup="${i}" title="Copy this training, e.g. for the other language team">Duplicate</button><button class="btn small ghost" type="button" data-rm="${i}">Remove</button>`}`;
   const canReport=S.canWrite&&["approved","pic_review","meeting","edit_requested"].includes(code);
   const body=`
     <div class="grid">
-      ${lead?`<div class="f span-all"><span class="flab">Ministry & team<span class="req">*</span> <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">(tick more than one for a combined training)</span></span><div class="unitpick" id="${id("unit")}" role="group" aria-label="Ministry and team">${lead.units.map(u=>{const on=unitParts(t.unit).includes(u.key),[bg,fg]=mColor(u.base||u.key);return `<label class="uchip ${on?"on":""}" style="${on?`background:${bg};color:${fg};border-color:${fg}55`:""}"><input type="checkbox" data-uck="${i}" value="${u.key}" ${on?"checked":""} ${ro}>${esc(u.name)}</label>`}).join("")}</div>${unitParts(t.unit).length>1?`<div class="small muted">Combined training: counts towards each ministry ticked.</div>`:""}</div>`:""}
+      ${lead?(()=>{const sel=unitParts(t.unit),chip=(u,label)=>{const on=sel.includes(u.key),[bg,fg]=mColor(u.base||u.key);return `<label class="uchip ${on?"on":""}" style="${on?`background:${bg};color:${fg};border-color:${fg}55`:""}"><input type="checkbox" data-uck="${i}" value="${u.key}" ${on?"checked":""} ${ro}>${esc(label)}</label>`};
+        const own=lead.isMin?lead.units:chipUnits(lead), others=lead.isMin?chipUnits(lead).slice(own.length):[], langL=u=>lead.isMin&&own.length>1?(u.lang==="English"?"English":u.lang==="Chinese"?"Chinese":u.name):u.name;
+        const ownHtml=own.length>1||!lead.isMin?`<div class="f span-all"><span class="flab">${lead.isMin?"Team":"Ministry & team"}<span class="req">*</span> <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">${lead.isMin?"(tick both for a joint English & Chinese training)":"(tick more than one for a combined training)"}</span></span><div class="unitpick" id="${id("unit")}" role="group" aria-label="Team">${own.map(u=>chip(u,langL(u))).join("")}</div></div>`:`<div class="span-all" id="${id("unit")}"></div>`;
+        const oth=others.length?`<details class="plain span-all" ${others.some(u=>sel.includes(u.key))?"open":""}><summary>Joint training with another of your ministries <span class="muted" style="font-weight:400">(optional)</span></summary><div class="unitpick" style="margin-top:8px">${others.map(u=>chip(u,u.name)).join("")}</div><div class="small muted" style="margin-top:4px">A joint training counts towards each ministry ticked.</div></details>`:"";
+        return ownHtml+oth})():""}
       <label class="f span-all">Course<span class="req">*</span><select id="${id("course")}" data-t="${i}" data-k="course" ${ro}>${cOpts}</select></label>
       <label class="f span-all" id="${id("ctw")}" ${t.course==="custom"?"":"hidden"}>Course title<span class="req">*</span><input id="${id("ct")}" data-t="${i}" data-k="customTitle" value="${esc(t.customTitle)}" ${ro}></label>
       ${c?`<div class="span-all small muted">Suggested trainer: ${esc(c.by)}</div>`:""}
@@ -1133,7 +1158,7 @@ function trainingSec(t,i,ro,code){
     </div></fieldset>
     ${code==="approved"&&t.date?waBox(id("wa"),inviteText(k,t,i),"WhatsApp invite for participants"):""}
     ${lifePanel(t,i,code,L)}`;
-  const sub=[courseLabel(k,t),langTag(t),t.date?fmtDate(t.date):""].filter(Boolean).join(" · ");
+  const sub=[t.unit?minName(t.unit):"",courseLabel(k,t),t.date?fmtDate(t.date):""].filter(Boolean).join(" · ");
   return sec("t"+i,"",`Training #${i+1}`,`<span id="${id("sub")}">${esc(sub)}</span>`,meta,body,"tsec");
 }
 function historyBlock(saved){
@@ -1161,7 +1186,7 @@ function paperBlock(saved){
 /* ---- ministry picker ---- */
 const CARET='<svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
 function pickerHtml(){
-  const cur=S.key&&MIN(S.key);
+  const cur=S.key&&leadOfKey(S.key);
   const inner=cur?`<span class="lang all">${esc(cur.isLead?cur.short:(cur.short||""))}</span><span class="opt-main"><span class="nm">${esc(cur.name)}${cntHtml(cur)}</span>${cur.isLead?minsHtml(cur):`<span class="pc">${esc(minFull(cur.key))}</span>`}</span>`
     :`<span class="opt-main"><span class="nm" style="font-weight:500;color:var(--muted)">Choose your name…</span><span class="pc">${orderedLeads().length} ministry leads</span></span>`;
   return `<div><span class="f" style="display:block;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--label)" id="msel-label">Ministry lead</span>
@@ -1172,15 +1197,16 @@ function pickerList(q){
   q=(q||"").toLowerCase().trim();
   const list=orderedLeads().filter(g=>!q||g.name.toLowerCase().includes(q)||minsLine(g).toLowerCase().includes(q)||g.units.some(u=>(u.pic||"").toLowerCase().includes(q)));
   if(!list.length) return `<div class="small muted" style="padding:10px">No one matches "${esc(q)}".</div>`;
-  return list.map(g=>{const id=docId(S.year,g.key),code=wf(S.plans[id],S.reviews[id]);
-    return `<div class="msel-opt" style="margin-left:0" role="option" id="opt-${g.key}" data-k="${g.key}" aria-selected="${g.key===S.key}"><span class="lang all">${esc(g.short)}</span><span class="opt-main"><span class="nm">${esc(g.name)}${cntHtml(g)}</span>${minsHtml(g)}</span>${pill(code)}</div>`}).join("");
+  const curL=leadOfKey(S.key)?.key;
+  return list.map(g=>{const gs=minGroupsOfLead(g.key),sub=gs.filter(x=>S.plans[docId(S.year,x.key)]?.firstSubmittedAt).length,code=gs.length&&sub===gs.length?"review":sub?"draft":"none";
+    return `<div class="msel-opt" style="margin-left:0" role="option" id="opt-${g.key}" data-k="${g.key}" aria-selected="${g.key===curL}"><span class="lang all">${esc(g.short)}</span><span class="opt-main"><span class="nm">${esc(g.name)}${cntHtml(g)}</span>${minsHtml(g)}</span><span class="pill ${sub===gs.length&&gs.length?"sub":sub?"draft":"none"}">${sub}/${gs.length} submitted</span></div>`}).join("");
 }
 function bindPicker(onPick){
   const btn=$("#msel-btn"),pop=$("#msel-pop"),q=$("#msel-q"),list=$("#msel-list"); if(!btn) return;
   let active=-1;
   const opts=()=>[...list.querySelectorAll(".msel-opt")];
   const mark=()=>opts().forEach((o,i)=>{o.classList.toggle("active",i===active);if(i===active)q.setAttribute("aria-activedescendant",o.id)});
-  const paint=()=>{list.innerHTML=pickerList(q.value);const os=opts();active=q.value?(os.length?0:-1):os.findIndex(o=>o.dataset.k===S.key);mark()};
+  const paint=()=>{list.innerHTML=pickerList(q.value);const os=opts(),lk=leadOfKey(S.key)?.key;active=q.value?(os.length?0:-1):os.findIndex(o=>o.dataset.k===lk);mark()};
   const open=()=>{pop.hidden=false;btn.setAttribute("aria-expanded","true");q.value="";paint();setTimeout(()=>{q.focus();opts()[active]?.scrollIntoView({block:"nearest"})},0)};
   const close=()=>{pop.hidden=true;btn.setAttribute("aria-expanded","false")};
   const pick=k=>{close();btn.focus();if(k!==S.key)onPick(k)};
@@ -1201,14 +1227,16 @@ document.addEventListener("mousedown",e=>{const p=document.getElementById("msel-
 function bindForm(){
   const v=$("#view-form");
   v.querySelectorAll("details.sec").forEach(d=>d.addEventListener("toggle",()=>{S.open[d.dataset.sec]=d.open}));
-  bindPicker(k=>{ if(S.dirty&&!confirmLeave())return; S.key=k; try{localStorage.setItem("towtp.key",S.key)}catch(_){} S.leadComment=""; loadForm(); renderForm(); });
+  v.querySelectorAll("[data-mtab]").forEach(b=>b.onclick=()=>{if(b.dataset.mtab===S.key)return;if(S.dirty&&!confirmLeave())return;S.key=b.dataset.mtab;try{localStorage.setItem("towtp.key",S.key)}catch(_){}S.leadComment="";S.open={plan:true};loadForm();renderForm();window.scrollTo({top:0,behavior:"smooth"})});
+  $("#btn-migrate")?.addEventListener("click",e=>migrateLegacy(e.currentTarget));
+  bindPicker(k=>{ if(S.dirty&&!confirmLeave())return; k=minGroupsOfLead(k)[0]?.key||k; S.key=k; try{localStorage.setItem("towtp.key",S.key)}catch(_){} S.leadComment=""; loadForm(); renderForm(); });
   const sy=$("#sel-year"); if(sy) sy.onchange=e=>{ if(S.dirty&&!confirmLeave())return e.target.value=S.year; S.year=+e.target.value; try{localStorage.setItem("towtp.year",S.year)}catch(_){} loadForm(); renderAll(); };
   const bp=$("#btn-blankpdf"); if(bp) bp.onclick=()=>pdfOut(()=>planPdf(S.key||null,null,S.year),`TOW-Training-Plan-Form-${S.key?minName(S.key):"Blank"}`,bp);
   const pp=$("#btn-planpdf"); if(pp) pp.onclick=()=>pdfOut(()=>planPdf(S.key,S.plans[curId()],S.year),`TOW-Training-Plan-${S.year}-${minName(S.key)}`,pp);
   bindCopy(v);
   if(!S.form) return;
   v.querySelectorAll("[data-uck]").forEach(el=>el.addEventListener("change",()=>{const i=+el.dataset.uck,t=S.form.trainings[i];if(!t)return;
-    const keys=[...v.querySelectorAll(`[data-uck="${i}"]:checked`)].map(c=>c.value), lead=MIN(S.key), order=lead?.units?.map(u=>u.key)||[];
+    const keys=[...v.querySelectorAll(`[data-uck="${i}"]:checked`)].map(c=>c.value), lead=MIN(S.key), order=chipUnits(lead).map(u=>u.key);
     keys.sort((a,b)=>order.indexOf(a)-order.indexOf(b)); const prevTeam=MIN(t.unit)?.team, val=keys.join("+");
     t.unit=val; const u=MIN(val); if(u&&(!t.team||t.team===prevTeam||allUnits().some(x=>x.team===t.team)))t.team=u.team;
     if(t.course&&t.course!=="custom"&&!courseFor(val,t.course))t.course="";
@@ -1232,6 +1260,13 @@ function bindForm(){
     refreshDerived(i);
   }));
   v.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>{const i=+b.dataset.q,t=S.form.trainings[i];t.start=b.dataset.s;t.end=b.dataset.e;$(`#t${i}-st`).value=t.start;$(`#t${i}-en`).value=t.end;markDirty();refreshDerived(i)});
+  v.querySelectorAll("[data-dup]").forEach(b=>b.onclick=e=>{e.preventDefault();e.stopPropagation();const i=+b.dataset.dup,g=MIN(S.key);
+    if(g?.isLead&&S.form.trainings.length>=quotaMax(g)){toast(`This ministry already has ${QMAX()} trainings.`);return}
+    const src=S.form.trainings[i],t=clone(src);["date","delivery","request","prep","extendedTo","people","regLink"].forEach(x=>delete t[x]);
+    const own=(g?.units||[]).map(u=>u.key),cur=unitParts(src.unit);
+    if(cur.length===1&&own.length>1){const used=new Set(S.form.trainings.flatMap(x=>unitParts(x.unit)));const nxt=own.find(k=>k!==cur[0]&&!used.has(k))||own[(own.indexOf(cur[0])+1)%own.length];if(nxt&&nxt!==cur[0]){t.unit=nxt;if(!src.team||src.team===MIN(cur[0])?.team)t.team=MIN(nxt)?.team||t.team}}
+    S.form.trainings.splice(i+1,0,t);const op={};Object.keys(S.open).forEach(k=>{const m=/^t(\d+)$/.exec(k);if(!m){op[k]=S.open[k];return}const n=+m[1];op["t"+(n>i?n+1:n)]=S.open[k]});op["t"+(i+1)]=true;S.open=op;
+    markDirty();renderForm();document.querySelector(`[data-sec="t${i+1}"]`)?.scrollIntoView({behavior:"smooth",block:"start"});toast(`Copied to Training #${i+2}${t.unit!==src.unit?` for ${minName(t.unit)}`:""}. Set its date, then save.`)});
   v.querySelectorAll("[data-rm]").forEach(b=>b.onclick=e=>{e.preventDefault();const i=+b.dataset.rm;
     if(b.dataset.armed!=="1"){b.dataset.armed="1";b.textContent="Click again to remove";setTimeout(()=>{b.dataset.armed="";b.textContent="Remove"},4000);return}
     S.form.trainings.splice(i,1);markDirty();renderForm()});
@@ -1368,6 +1403,31 @@ async function lowDecision(mk,dec,btn){
   catch(e){toast(e?.code==="invalid_argument"?"Only leadership can do this.":"Couldn't save. Try again.")}
   finally{btn.disabled=false}
 }
+async function migrateLegacy(btn){
+  const olds=Object.entries(S.plans).filter(([id,p])=>isLegacy(id,p)); if(!olds.length||!S.db) return;
+  btn.disabled=true; let made=0, skipped=[];
+  try{
+    for(const [id,p] of olds){
+      const groups={};
+      (p.trainings||[]).forEach(t=>{const b=MIN(unitParts(t.unit)[0])?.base||unitParts(t.unit)[0]||"";const g=MIN("mn"+b);if(g)(groups[g.key]=groups[g.key]||[]).push(t)});
+      Object.keys(p.lowReq||{}).forEach(b=>{if(MIN("mn"+b))groups["mn"+b]=groups["mn"+b]||[]});
+      const ids=[];
+      for(const [gk,ts] of Object.entries(groups)){
+        const nid=docId(p.year,gk), g=MIN(gk);
+        if(S.plans[nid]){skipped.push(g.name);continue}
+        const np=Object.assign(clone(p),{ministry:gk,leadPlan:true,trainings:clone(ts),frequency:ts.length,lowReq:p.lowReq?.[g.mkey]?{[g.mkey]:clone(p.lowReq[g.mkey])}:{},migratedFrom:id});
+        delete np.archived; delete np.migratedTo;
+        np.log=withLog(p,logEntry("Moved from the combined lead plan","",[`${ts.length} training(s) for ${g.name}`]));
+        await S.db.doc("plans/"+nid).set(np); S.plans[nid]=np; ids.push(nid); made++;
+        const rv=S.reviews[id]; if(rv){await S.db.doc("leadership/review/plans/"+nid).set(clone(rv)); S.reviews[nid]=clone(rv)}
+      }
+      await S.db.doc("plans/"+id).update({archived:true,migratedTo:ids,log:withLog(p,logEntry("Split into ministry plans","",ids))});
+      S.plans[id]=Object.assign({},p,{archived:true,migratedTo:ids});
+    }
+    toast(`Done: ${made} ministry plan${made===1?"":"s"} created.${skipped.length?` Skipped (already had a plan): ${skipped.join(", ")}.`:""}`);
+    loadForm(); renderAll();
+  }catch(e){toast("Couldn't finish moving the plans. Try again.");btn.disabled=false}
+}
 async function leadAction(kind,btn){
   if(kind==="edit"){S.leaderEdit=true;S.open.plan=true;renderForm();toast("Edit mode on. Change what you need, then Save & Send to PIC.");return}
   const comment=($("#lead-comment")?.value||"").trim();
@@ -1490,7 +1550,7 @@ function timelineSvg(y,entries,clashKeys){
   return `<svg viewBox="0 0 960 ${Hh}" role="img" aria-label="${y} training timeline by ministry">${g}</svg>`;
 }
 function renderCalendar(){
-  const v=$("#view-calendar"), y=S.year, cf=S.calF||{}, inCF=e=>(!cf.lead||e.p.ministry===cf.lead)&&(!cf.min||unitParts(e.k).some(x=>baseOf(x)===cf.min));
+  const v=$("#view-calendar"), y=S.year, cf=S.calF||{}, inCF=e=>(!cf.lead||(MIN(e.p.ministry)?.leadKey||e.p.ministry)===cf.lead)&&(!cf.min||unitParts(e.k).some(x=>baseOf(x)===cf.min));
   const entries=allEntries(y).filter(inCF), groups=proposals(y).filter(g=>g.list.some(inCF));
   const clashKeys=new Set(groups.flatMap(g=>g.list.map(e=>e.key))), nMove=groups.reduce((a,g)=>a+g.move.length,0);
   const canApply=e=>S.isAdmin||(S.canWrite&&(S.key===e.k||curId()===e.id));
@@ -1534,7 +1594,7 @@ function progressOf(p,k){
   while(segs.length<want) segs.push("none");
   return {segs,want,held:segs.filter(s=>s==="held").length,unf:segs.filter(s=>s==="unf").length,closed:ts.filter(t=>journeyOf(t).closed&&!journeyOf(t).cancelled).length};
 }
-function overviewRows(y){return orderedLeads().map(m=>{const id=docId(y,m.key),p=S.plans[id],r=S.reviews[id];return {m,id,p,r,code:wf(p,r),pr:progressOf(p,m.key),spread:p?spreadIssues(p):[]}})}
+function overviewRows(y){return orderedMinGroups().map(m=>{const id=docId(y,m.key),p=S.plans[id],r=S.reviews[id];return {m,id,p,r,code:wf(p,r),pr:progressOf(p,m.key),spread:p?spreadIssues(p):[]}})}
 function renderOverview(){
   const v=$("#view-overview"), y=S.year, all=overviewRows(y), kpiRows=all.filter(x=>x.m.kpi), f=S.ovFilter||"all";
   const inF=(k,x)=>k==="all"||(k==="none"&&x.code==="none")||(k==="draft"&&["draft","changes","reopened"].includes(x.code))||(k==="review"&&["review","edit_requested","pic_review","meeting"].includes(x.code))||(k==="approved"&&x.code==="approved");
@@ -1550,7 +1610,7 @@ function renderOverview(){
     const late=(x.p?.firstSubmittedAt||"").slice(0,10)>dueFor(y,x.m.key);
     list+=`<div class="ov-row" data-open="${x.m.key}" tabindex="0" role="button" aria-label="Open ${esc(x.m.name)}">
       <span class="lang ${x.m.isLead||x.m.combined?"all":x.m.lang==="English"?"en":"zh"}">${esc(x.m.short||"")}</span>
-      <div class="ov-name"><b>${esc(x.m.name)}${cntHtml(x.m)}</b>${x.m.isLead?minsHtml(x.m):`<span>${esc(x.p?.pic||x.m.pic||"PIC not set")}</span>`}</div>
+      <div class="ov-name"><b>${esc(x.m.name)}${cntHtml(x.m)}</b>${x.m.isMin?`<span>${esc(x.m.leadName)}</span>`:x.m.isLead?minsHtml(x.m):`<span>${esc(x.p?.pic||x.m.pic||"PIC not set")}</span>`}</div>
       <div class="ov-status">${pill(x.code)}${x.p?.firstSubmittedAt?`<span class="small">${late?"Late · ":""}${esc(fmtDate(x.p.firstSubmittedAt))}</span>`:""}</div>
       <div class="ov-prog"><div class="track">${x.pr.segs.map(s=>`<span class="seg ${s==="none"?"":s}" title="${segName[s]}"></span>`).join("")}</div><span>${x.pr.held} of ${x.pr.want} held${x.pr.closed?` · ${x.pr.closed} closed`:""}${x.spread.length&&x.p?.trainings?.length?" · uneven spread":""}</span></div>
       <div class="ov-num">${x.p?.trainings?.length||0}/${x.pr.want}<span>planned</span></div>
@@ -1575,7 +1635,7 @@ async function exportCsv(y){
   const head=["Year","Team","Lead","Plan status","Training #","Date","Day","Start","End","Course","Team","Language team","Headcount","PIC","What it covers","Expected outcome","Venue","Venue details","Trainer type","Trainer","Format",...COST_FIELDS.map(c=>c[1]+" (RM)"),"Total est. (RM)","Cost notes","Training status","Original date","Times rescheduled","Date held","Attendance","Actual cost (RM)","Summary","What went well","To improve","Follow-up"];
   const q=v=>{v=String(v??"");return /[",\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v};
   const lines=[head.map(q).join(",")];
-  for(const m of orderedLeads(false)){const p=S.plans[docId(y,m.key)];if(!p)continue;const code=WF[wf(p,S.reviews[docId(y,m.key)])][0];
+  for(const m of orderedMinGroups(false)){const p=S.plans[docId(y,m.key)];if(!p)continue;const code=WF[wf(p,S.reviews[docId(y,m.key)])][0];
     (p.trainings||[]).forEach((t,i)=>lines.push([y,minName(t.unit||m.key),m.name,code,i+1,t.date,t.date?DOW[pd(t.date).getDay()]:"",t.start,t.end,courseLabel(m.key,t),t.team,MIN(t.unit)?.lang||m.lang||"",t.headcount,t.pic,t.covers,t.outcome,t.venue,t.venueDetail,t.trainerType,t.trainer,t.format,...COST_FIELDS.map(([k])=>Number(t.cost?.[k])||0),tCost(t),t.costNotes,life(t,wf(p,S.reviews[docId(y,m.key)])).label,t.originalDate||"",t.rescheduled||0,t.delivery?.heldOn||"",t.delivery?.attendance??"",t.delivery?.actualCost??"",t.delivery?.feedback||"",t.delivery?.wentWell||"",t.delivery?.improve||"",t.delivery?.followUp||""].map(q).join(",")))}
   if(lines.length===1){toast("No plans saved for this year yet.");return}
   await saveFile(`TOW-Training-Plans-${y}.csv`,"﻿"+lines.join("\n"));
