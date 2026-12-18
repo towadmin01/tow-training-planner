@@ -620,6 +620,9 @@ const minGroupsOfLead=lk=>allMinGroups().filter(g=>g.leadKey===lk&&g.active);
 const leadOfKey=k=>{const m=MIN(k);return m?.isMin?allLeads().find(l=>l.key===m.leadKey):m?.isLead?m:null};
 function chipUnits(g){if(!g?.isMin)return g?.units||[];const own=g.units,l=allLeads().find(x=>x.key===g.leadKey);return own.concat((l?.units||[]).filter(u=>!own.some(o=>o.key===u.key)))}
 const isLegacy=(id,p)=>/^\d{4}_ld/.test(id)&&p&&!p.archived;
+/* until leadership moves an old combined lead plan, show its status for each ministry it covers */
+function legacyFor(g,y){if(!g?.isMin)return null;const id=docId(y,g.leadKey),p=S.plans[id];if(!isLegacy(id,p))return null;const ts=(p.trainings||[]).filter(t=>(MIN(unitParts(t.unit)[0])?.base||unitParts(t.unit)[0])===g.mkey);return ts.length||p.lowReq?.[g.mkey]?{id,p,ts}:null}
+function minStatus(g,y){const id=docId(y,g.key),p=S.plans[id];if(p)return {p,code:wf(p,S.reviews[id]),n:quotaRows(g,p.trainings||[])[0]?.n||0,submitted:!!p.firstSubmittedAt};const L=legacyFor(g,y);if(L)return {p:L.p,code:wf(L.p,S.reviews[L.id]),n:L.ts.length,submitted:!!L.p.firstSubmittedAt,legacy:true};return {p:null,code:"none",n:0,submitted:false}}
 const leadOfUnit=k=>allLeads().find(g=>g.units.some(u=>u.key===k));
 const minsLine=g=>g.ministries.map(m=>m.name).join(" · ");
 const PASTEL=[["#E3F0FB","#2C5378"],["#FDE8EC","#8A3348"],["#E6F5EA","#2F6B41"],["#FFF1DC","#80531A"],["#EFE8FA","#5A3F86"],["#E0F4F3","#226461"],["#FCEBDF","#8A4A22"],["#F4F0D9","#6B5E1C"],["#EAEFF4","#3F4E5E"]];
@@ -653,7 +656,7 @@ function wf(p,r){
 const pill=code=>`<span class="pill ${WF[code][1]}">${WF[code][0]}</span>`;
 const picCanEdit=code=>["none","draft","changes","reopened"].includes(code);
 const curId=()=>docId(S.year,S.key);
-const curCode=()=>wf(S.plans[curId()],S.reviews[curId()]);
+const curCode=()=>{const p=S.plans[curId()];if(!p&&S.key){const L=legacyFor(MIN(S.key),S.year);if(L&&L.p.firstSubmittedAt)return wf(L.p,S.reviews[L.id])}return wf(p,S.reviews[curId()])};
 const formEditable=()=>S.canWrite&&!!S.key&&(picCanEdit(curCode())||(S.isAdmin&&S.leaderEdit));
 
 /* ================= Change log ================= */
@@ -1026,7 +1029,7 @@ function renderForm(){
     <div class="row"><button class="btn icon" type="button" id="btn-blankpdf" title="Download printable form (PDF)" aria-label="Download printable form (PDF)">${ICON.print}</button>
     ${S.key&&S.plans[curId()]?`<button class="btn icon" type="button" id="btn-planpdf" title="Download this plan (PDF)" aria-label="Download this plan (PDF)">${ICON.pdf}</button>`:""}</div></div>`;
   const LG=leadOfKey(S.key), tabs=LG?minGroupsOfLead(LG.key):[];
-  const tabHtml=tabs.length?`<div class="mintabs" role="tablist" aria-label="Your ministries">${tabs.map(g=>{const id=docId(S.year,g.key),p=S.plans[id],c=wf(p,S.reviews[id]),[bg,fg]=mColor(g.mkey),n=quotaRows(g,p?.trainings||[])[0]?.n||0;return `<button type="button" role="tab" class="mintab ${g.key===S.key?"on":""}" aria-selected="${g.key===S.key}" data-mtab="${g.key}" style="--mbg:${bg};--mfg:${fg}"><span class="mt-name">${esc(g.name)}</span><span class="mt-meta">${n}/${QMAX()} · ${esc(WF[c]?.[0]||"Not started")}</span></button>`}).join("")}</div>`:"";
+  const tabHtml=tabs.length?`<div class="mintabs" role="tablist" aria-label="Your ministries">${tabs.map(g=>{const ms=minStatus(g,S.year),c=ms.code,[bg,fg]=mColor(g.mkey),n=ms.n;return `<button type="button" role="tab" class="mintab ${g.key===S.key?"on":""}" aria-selected="${g.key===S.key}" data-mtab="${g.key}" style="--mbg:${bg};--mfg:${fg}"><span class="mt-name">${esc(g.name)}</span><span class="mt-meta">${n}/${QMAX()} · ${esc(WF[c]?.[0]||"Not started")}</span></button>`}).join("")}</div>`:"";
   html+=sec("pick","Step 1","Ministry Lead & Year","",LG?`<span class="small muted">${esc(LG.name)} · ${S.year}</span>`:"",pickBody+tabHtml);
   if(S.isAdmin&&Object.entries(S.plans).some(([id,p])=>isLegacy(id,p)))html+=`<div class="note warn row spread"><span><b>Old combined plans found.</b> Some leads saved one plan for all their ministries. Move them into separate ministry plans so each can be submitted and approved on its own. Status and approvals are kept.</span><button class="btn small" type="button" id="btn-migrate">Move to ministry plans</button></div>`;
   if(!S.key||!MIN(S.key)){v.innerHTML=html+`<div class="card empty">Choose your name above to open your ministry plans.</div>`;bindForm();$("#savebar").hidden=true;return}
@@ -1039,7 +1042,7 @@ function renderForm(){
       <div class="span-all qbar" id="quota"></div>
       <label class="f">Ministry lead<span class="req">*</span><input id="p-pic" data-p="pic" value="${esc(f.pic)}" list="staff-list" ${ro}></label>
       <label class="f">Co-PICs / helpers<input id="p-copics" data-p="coPics" value="${esc(f.coPics)}" placeholder="e.g. team PICs who help coordinate" ${ro}></label>
-      ${f.fromLegacy?`<div class="span-all note info small">These trainings were copied from your earlier combined plan. Check them, then save or submit this ministry.</div>`:""}
+      ${f.fromLegacy?`<div class="span-all note info small">${legacyFor(m,S.year)?.p.firstSubmittedAt?"These trainings come from your earlier combined plan, which is already submitted. Leadership will move it into separate ministry plans; nothing to do for now.":"These trainings were copied from your earlier combined plan. Check them, then save or submit this ministry."}</div>`:""}
       <div class="span-all lowgrid" id="lowreq" hidden>${m.ministries.filter(x=>x.kpi!==false).map(x=>{const r=(f.lowReq||{})[x.key]||{},[bg,fg]=mColor(x.key);return `<div class="lowreq" data-lrbox="${x.key}" style="border-left-color:${fg}" hidden>
         <div class="lowhead"><span class="mtag" style="background:${bg};color:${fg}">${esc(x.name)}</span><span class="small muted">below ${QMIN()} trainings</span></div>
         <label class="ck small"><input type="checkbox" data-lr="${x.key}" ${r.ask?"checked":""} ${ro}> Ask leadership to approve fewer</label>
@@ -1198,8 +1201,8 @@ function pickerList(q){
   const list=orderedLeads().filter(g=>!q||g.name.toLowerCase().includes(q)||minsLine(g).toLowerCase().includes(q)||g.units.some(u=>(u.pic||"").toLowerCase().includes(q)));
   if(!list.length) return `<div class="small muted" style="padding:10px">No one matches "${esc(q)}".</div>`;
   const curL=leadOfKey(S.key)?.key;
-  return list.map(g=>{const gs=minGroupsOfLead(g.key),sub=gs.filter(x=>S.plans[docId(S.year,x.key)]?.firstSubmittedAt).length,code=gs.length&&sub===gs.length?"review":sub?"draft":"none";
-    return `<div class="msel-opt" style="margin-left:0" role="option" id="opt-${g.key}" data-k="${g.key}" aria-selected="${g.key===curL}"><span class="lang all">${esc(g.short)}</span><span class="opt-main"><span class="nm">${esc(g.name)}${cntHtml(g)}</span>${minsHtml(g)}</span><span class="pill ${sub===gs.length&&gs.length?"sub":sub?"draft":"none"}">${sub}/${gs.length} submitted</span></div>`}).join("");
+  return list.map(g=>{const gs=minGroupsOfLead(g.key),sub=gs.filter(x=>minStatus(x,S.year).submitted).length,code=gs.length&&sub===gs.length?"review":sub?"draft":"none";
+    return `<div class="msel-opt" style="margin-left:0" role="option" id="opt-${g.key}" data-k="${g.key}" aria-selected="${g.key===curL}"><span class="lang all">${esc(g.short)}</span><span class="opt-main"><span class="nm">${esc(g.name)}${cntHtml(g)}</span>${minsHtml(g)}</span><span class="pill ${sub===gs.length&&gs.length?"ok":sub?"draft":"none"}">${!sub?"Not submitted":sub===gs.length?(gs.length>1?"All submitted":"Submitted"):`${sub} of ${gs.length} ministries submitted`}</span></div>`}).join("");
 }
 function bindPicker(onPick){
   const btn=$("#msel-btn"),pop=$("#msel-pop"),q=$("#msel-q"),list=$("#msel-list"); if(!btn) return;
