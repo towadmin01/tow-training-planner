@@ -621,7 +621,8 @@ const leadOfKey=k=>{const m=MIN(k);return m?.isMin?allLeads().find(l=>l.key===m.
 function chipUnits(g){if(!g?.isMin)return g?.units||[];const own=g.units,l=allLeads().find(x=>x.key===g.leadKey);return own.concat((l?.units||[]).filter(u=>!own.some(o=>o.key===u.key)))}
 const isLegacy=(id,p)=>/^\d{4}_ld/.test(id)&&p&&!p.archived;
 /* until leadership moves an old combined lead plan, show its status for each ministry it covers */
-function legacyFor(g,y){if(!g?.isMin)return null;const id=docId(y,g.leadKey),p=S.plans[id];if(!isLegacy(id,p))return null;const ts=(p.trainings||[]).filter(t=>(MIN(unitParts(t.unit)[0])?.base||unitParts(t.unit)[0])===g.mkey);return ts.length||p.lowReq?.[g.mkey]?{id,p,ts}:null}
+function legacyMin(t,leadKey){const u=unitParts(t.unit)[0];const b=u?(MIN(u)?.base||u):"";return b&&MIN("mn"+b)?b:(minGroupsOfLead(leadKey)[0]?.mkey||"")}
+function legacyFor(g,y){if(!g?.isMin)return null;const id=docId(y,g.leadKey),p=S.plans[id];if(!isLegacy(id,p))return null;const ts=(p.trainings||[]).filter(t=>legacyMin(t,g.leadKey)===g.mkey);return ts.length||p.lowReq?.[g.mkey]?{id,p,ts}:null}
 function minStatus(g,y){const id=docId(y,g.key),p=S.plans[id];if(p)return {p,code:wf(p,S.reviews[id]),n:quotaRows(g,p.trainings||[])[0]?.n||0,submitted:!!p.firstSubmittedAt};const L=legacyFor(g,y);if(L)return {p:L.p,code:wf(L.p,S.reviews[L.id]),n:L.ts.length,submitted:!!L.p.firstSubmittedAt,legacy:true};return {p:null,code:"none",n:0,submitted:false}}
 const leadOfUnit=k=>allLeads().find(g=>g.units.some(u=>u.key===k));
 const minsLine=g=>g.ministries.map(m=>m.name).join(" · ");
@@ -685,7 +686,7 @@ const withLog=(p,e)=>[...((p&&p.log)||[]),e].slice(-300);
 /* ================= Checks ================= */
 function allEntries(y){
   const out=[];
-  for(const [id,p] of Object.entries(S.plans)){ if(p.year!==y||p.archived||!MIN(p.ministry))continue; (p.trainings||[]).forEach((t,i)=>{ if(t.date&&t.delivery?.status!=="Cancelled") {const kk=t.unit||p.ministry;if(MIN(kk))out.push({id,k:kk,i,t,p,key:id+"#"+i})} }) }
+  for(const [id,p] of Object.entries(S.plans)){ if(p.year!==y||p.archived||!MIN(p.ministry))continue; const leg=isLegacy(id,p);(p.trainings||[]).forEach((t,i)=>{ if(leg&&S.plans[docId(y,"mn"+legacyMin(t,p.ministry))])return; if(t.date&&t.delivery?.status!=="Cancelled") {const kk=t.unit||p.ministry;if(MIN(kk))out.push({id,k:kk,i,t,p,key:id+"#"+i})} }) }
   return out.sort((a,b)=>a.t.date.localeCompare(b.t.date)||a.k.localeCompare(b.k));
 }
 /* ---- clashes: same date + overlapping time (7am–10pm), cleared when attendee lists share no one ---- */
@@ -750,7 +751,7 @@ function checksFor(k,t,year,idx,form){
   let sug;
   const getSug=()=>sug!==undefined?sug:(sug=suggestSlot({k,t,key:selfKey},occupancy(year).filter(o=>o.key!==selfKey),year));
   for(const o of allEntries(year)){
-    if(o.key===selfKey||o.id===docId(year,planKey)||o.t.date!==t.date) continue;
+    if(o.key===selfKey||o.id===docId(year,planKey)||o.id===docId(year,MIN(planKey)?.leadKey||"-")||o.t.date!==t.date) continue;
     const who=`${minName(o.k)} Training #${o.i+1} (${timeTxt(o.t)})`, r=relation(me,o);
     if(!r){res.push(["info",`Same day as ${who}. Times don't overlap, so it's fine.`]);continue}
     if(r.kind==="ok"){res.push(["info",r.same?`Same time as ${who}, same ministry's other team. Allowed.`:`Same time as ${who}, but no one is on both attendee lists. Allowed.`]);continue}
@@ -1007,7 +1008,7 @@ function loadForm(){
   const p=S.plans[curId()];
   S.form=p?clone(p):blankPlan(S.key,S.year);
   if(!p){const g=MIN(S.key),lid=g?.isMin?docId(S.year,g.leadKey):null,lp=lid&&S.plans[lid];
-    if(isLegacy(lid,lp)){const mine=(lp.trainings||[]).filter(t=>(MIN(unitParts(t.unit)[0])?.base||unitParts(t.unit)[0])===g.mkey).map(clone);
+    if(isLegacy(lid,lp)){const mine=(lp.trainings||[]).filter(t=>legacyMin(t,g.leadKey)===g.mkey).map(clone);
       if(mine.length){S.form.trainings=mine;S.form.pic=lp.pic||S.form.pic;S.form.coPics=lp.coPics||"";S.form.goal=lp.goal||"";if(lp.lowReq?.[g.mkey])S.form.lowReq={[g.mkey]:clone(lp.lowReq[g.mkey])};S.form.fromLegacy=true}}}
   S.form.trainings=S.form.trainings||[];
   S.dirty=false;S.remoteChanged=false;S.leaderEdit=false;
@@ -1412,7 +1413,7 @@ async function migrateLegacy(btn){
   try{
     for(const [id,p] of olds){
       const groups={};
-      (p.trainings||[]).forEach(t=>{const b=MIN(unitParts(t.unit)[0])?.base||unitParts(t.unit)[0]||"";const g=MIN("mn"+b);if(g)(groups[g.key]=groups[g.key]||[]).push(t)});
+      (p.trainings||[]).forEach(t=>{const b=legacyMin(t,p.ministry);const g=MIN("mn"+b);if(g)(groups[g.key]=groups[g.key]||[]).push(t)});
       Object.keys(p.lowReq||{}).forEach(b=>{if(MIN("mn"+b))groups["mn"+b]=groups["mn"+b]||[]});
       const ids=[];
       for(const [gk,ts] of Object.entries(groups)){
