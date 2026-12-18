@@ -422,8 +422,8 @@ const API_URL = "https://script.google.com/macros/s/AKfycbxhFuBDIHPN0KuQqW3U40yj
   }};
   window.claude={use:async n=>({db,user,downloads,assets:SS.get("towtp.pin")?assets:null}[n]||null)};
   window.TOWAPI={load,post,configured,LS,SS};
-  setInterval(()=>{if(document.visibilityState==="visible"&&!(typeof S!=="undefined"&&(S.dirty||S.setDirty)))load().catch(()=>{})},45000);
-  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&!(typeof S!=="undefined"&&(S.dirty||S.setDirty)))load().catch(()=>{})});
+  setInterval(()=>{if(document.visibilityState==="visible"&&!(typeof S!=="undefined"&&(S.dirty||S.setDirty||S.leaderEdit||(document.activeElement&&/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)&&document.activeElement.closest("#view-form,#view-settings")))))load().catch(()=>{})},45000);
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&!(typeof S!=="undefined"&&(S.dirty||S.setDirty||S.leaderEdit||(document.activeElement&&/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)&&document.activeElement.closest("#view-form,#view-settings")))))load().catch(()=>{})});
   window.addEventListener("load",()=>{load().catch(e=>{const c=document.getElementById("conn");if(c){c.hidden=false;c.className="note warn";c.textContent=configured()?"Couldn't reach the Google Sheet. Check your connection, then refresh.":"Setup needed: paste the Apps Script Web App URL into API_URL at the top of index.html."}})});
 })();
 </script>
@@ -1265,7 +1265,7 @@ function bindForm(){
 
 }
 let leaveArmed=0;
-function confirmLeave(){ if(Date.now()-leaveArmed<5000){S.dirty=false;return true} leaveArmed=Date.now(); toast("You have unsaved changes. Save first, or choose again to discard them."); return false; }
+function confirmLeave(){ if(Date.now()-leaveArmed<5000){S.dirty=false;return true} leaveArmed=Date.now(); toast(S.leaderEdit?"You are editing this plan. Click Save & Send to PIC first, or choose again to discard your edits.":"You have unsaved changes. Click Save Draft first, or choose again to discard them."); return false; }
 function markDirty(){S.dirty=true;renderActions()}
 function refreshDerived(only){
   const f=S.form; if(!f) return;
@@ -1870,15 +1870,15 @@ loadForm(); setView(S.view);
   if(user){S.uid=await user.id();S.isAdmin=await user.canEdit();const w=await user.can("data.write");if(w===false)S.canWrite=false}
   if(!db){conn.hidden=false;conn.className="note warn";conn.textContent="Plans can't be loaded right now.";S.canWrite=false;renderAll();return}
   const timer=setTimeout(()=>{conn.hidden=false;conn.className="note warn";conn.textContent="Still connecting… saved plans may not be showing yet."},10000);
-  const rerender=()=>{if(S.view==="form"&&S.dirty){refreshDerived();renderActions()}else if(S.view==="settings"&&S.setDirty){}else renderAll()};
-  db.doc("leadership/settings").onSnapshot(s=>{if(s.exists){S.cfg=mergeCfg(s.data());if(!S.cfg.years.includes(S.year))S.year=S.cfg.years[0]}if(S.form&&!S.dirty)loadForm();rerender()},()=>{});
+  const rerender=()=>{const ae=document.activeElement,typing=ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)&&ae.closest("#view-form");if(S.view==="form"&&(S.dirty||S.leaderEdit||typing)){refreshDerived();renderActions()}else if(S.view==="settings"&&S.setDirty){}else renderAll()};
+  let lastCfg="";db.doc("leadership/settings").onSnapshot(s=>{const raw=s.exists?JSON.stringify(s.data()):"";if(raw===lastCfg)return;lastCfg=raw;if(s.exists){S.cfg=mergeCfg(s.data());if(!S.cfg.years.includes(S.year))S.year=S.cfg.years[0]}if(S.form&&!S.dirty&&!S.leaderEdit)loadForm();rerender()},()=>{});
   db.collection("plans").onSnapshot(snap=>{
     if(!snap.metadata.fromCache){clearTimeout(timer);conn.hidden=true}
     const next={};snap.docs.forEach(d=>{next[d.id]=d.data()});
     const id=S.key?curId():null, strip=o=>{if(!o)return null;const {paperForms,log,...r}=o;return r};
     const changedMine=id&&JSON.stringify(strip(next[id]))!==JSON.stringify(strip(S.plans[id]));
     S.plans=next;
-    if(changedMine){if(S.dirty){S.remoteChanged=true;toast("Someone else just saved this plan. Save or reload to see their version.")}else loadForm()}
+    if(changedMine){if(S.dirty||S.leaderEdit){S.remoteChanged=true;toast("Someone else just saved this plan. Save or reload to see their version.")}else loadForm()}
     rerender();
   },()=>{clearTimeout(timer);conn.hidden=false;conn.className="note warn";conn.textContent="Lost connection to saved plans. Reopen the page to reconnect."});
   db.collection("leadership/review/plans").onSnapshot(snap=>{const next={};snap.docs.forEach(d=>{next[d.id]=d.data()});S.reviews=next;if(!S.dirty&&!S.leaderEdit)rerender()},()=>{});
@@ -1923,12 +1923,12 @@ loadForm(); setView(S.view);
     const leaders=[...new Set(["Church Admin",...(S.cfg.leaders||[])])], curN=LS.get("towtp.name")||"";
     mt.textContent="Leadership login";
     mb.innerHTML=`<p class="small muted" style="margin:0">For church admin and leadership only. Approvals, edits and decisions are recorded with your name and the time.</p>
-      <label class="f">Your name<select id="m-who"><option value="">Choose your name…</option>${leaders.map(n=>`<option ${n===curN?"selected":""}>${esc(n)}</option>`).join("")}</select></label>
+      <label class="f">Your name<select id="m-who"><option value="">Choose your name…</option>${leaders.map(n=>`<option ${n===(leaders.includes(curN)?curN:"Church Admin")?"selected":""}>${esc(n)}</option>`).join("")}</select></label>
       <label class="f">PIN<input id="m-pin" type="password" inputmode="numeric" autocomplete="off"></label>
       <div class="row" style="justify-content:flex-end"><button class="btn" type="button" id="m-cancel">Cancel</button><button class="btn primary" type="button" id="m-ok">Log in</button></div>`;
     modal.hidden=false; setTimeout(()=>$("#m-pin").focus(),30);
     $("#m-cancel").onclick=close;
-    const ok=async()=>{const pin=$("#m-pin").value.trim(),who=$("#m-who").value;if(!who){$("#m-who").classList.add("missing");return}if(!pin)return;$("#m-ok").disabled=true;
+    const ok=async()=>{const pin=$("#m-pin").value.trim(),who=$("#m-who").value;if(!who){$("#m-who").classList.add("missing");toast("Choose your name first.");return}if(!pin){$("#m-pin").classList.add("missing");toast("Enter the PIN.");return}$("#m-ok").disabled=true;
       try{const j=await post({action:"checkPin",pin,by:who});if(!j.ok)throw 0;SS.set("towtp.pin",pin);SS.set("towtp.admin",who);S.uid=who;S.isAdmin=true;S.canUpload=true;paintHeader();close();renderAll();toast(`Logged in as ${who}.`)}
       catch(e){$("#m-pin").classList.add("missing");toast(e&&e.code==="unavailable"?"Couldn't reach the Google Sheet.":"Wrong PIN.")}
       finally{const b=$("#m-ok");if(b)b.disabled=false}};
