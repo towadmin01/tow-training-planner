@@ -620,10 +620,12 @@ const minGroupsOfLead=lk=>allMinGroups().filter(g=>g.leadKey===lk&&g.active);
 const leadOfKey=k=>{const m=MIN(k);return m?.isMin?allLeads().find(l=>l.key===m.leadKey):m?.isLead?m:null};
 function chipUnits(g){if(!g?.isMin)return g?.units||[];const own=g.units,l=allLeads().find(x=>x.key===g.leadKey);return own.concat((l?.units||[]).filter(u=>!own.some(o=>o.key===u.key)))}
 const isLegacy=(id,p)=>/^\d{4}_ld/.test(id)&&p&&!p.archived;
+const isBlankT=t=>!t.course&&!t.customTitle&&!t.date&&!String(t.covers||"").trim()&&!String(t.outcome||"").trim();
+const isEmptyPlan=p=>!!p&&!p.firstSubmittedAt&&(p.trainings||[]).every(isBlankT);
 /* until leadership moves an old combined lead plan, show its status for each ministry it covers */
 function legacyMin(t,leadKey){const u=unitParts(t.unit)[0];const b=u?(MIN(u)?.base||u):"";return b&&MIN("mn"+b)?b:(minGroupsOfLead(leadKey)[0]?.mkey||"")}
-function legacyFor(g,y){if(!g?.isMin)return null;const id=docId(y,g.leadKey),p=S.plans[id];if(!isLegacy(id,p))return null;const ts=(p.trainings||[]).filter(t=>legacyMin(t,g.leadKey)===g.mkey);return ts.length||p.lowReq?.[g.mkey]?{id,p,ts}:null}
-function minStatus(g,y){const id=docId(y,g.key),p=S.plans[id];if(p)return {p,code:wf(p,S.reviews[id]),n:quotaRows(g,p.trainings||[])[0]?.n||0,submitted:!!p.firstSubmittedAt};const L=legacyFor(g,y);if(L)return {p:L.p,code:wf(L.p,S.reviews[L.id]),n:L.ts.length,submitted:!!L.p.firstSubmittedAt,legacy:true};return {p:null,code:"none",n:0,submitted:false}}
+function legacyFor(g,y){if(!g?.isMin)return null;const id=docId(y,g.leadKey),p=S.plans[id];if(!p)return null;const own=S.plans[docId(y,g.key)];if(own&&!isEmptyPlan(own))return null;const ts=(p.trainings||[]).filter(t=>legacyMin(t,g.leadKey)===g.mkey);return ts.length||p.lowReq?.[g.mkey]?{id,p,ts}:null}
+function minStatus(g,y){const id=docId(y,g.key),p=S.plans[id];if(p&&!isEmptyPlan(p))return {p,code:wf(p,S.reviews[id]),n:quotaRows(g,p.trainings||[])[0]?.n||0,submitted:!!p.firstSubmittedAt};const L=legacyFor(g,y);if(L&&L.ts.length)return {p:L.p,code:L.p.archived?"draft":wf(L.p,S.reviews[L.id]),n:L.ts.length,submitted:!L.p.archived&&!!L.p.firstSubmittedAt,legacy:true};if(p)return {p,code:wf(p,S.reviews[id]),n:0,submitted:false};return {p:null,code:"none",n:0,submitted:false}}
 const leadOfUnit=k=>allLeads().find(g=>g.units.some(u=>u.key===k));
 const minsLine=g=>g.ministries.map(m=>m.name).join(" · ");
 const PASTEL=[["#E3F0FB","#2C5378"],["#FDE8EC","#8A3348"],["#E6F5EA","#2F6B41"],["#FFF1DC","#80531A"],["#EFE8FA","#5A3F86"],["#E0F4F3","#226461"],["#FCEBDF","#8A4A22"],["#F4F0D9","#6B5E1C"],["#EAEFF4","#3F4E5E"]];
@@ -657,7 +659,7 @@ function wf(p,r){
 const pill=code=>`<span class="pill ${WF[code][1]}">${WF[code][0]}</span>`;
 const picCanEdit=code=>["none","draft","changes","reopened"].includes(code);
 const curId=()=>docId(S.year,S.key);
-const curCode=()=>{const p=S.plans[curId()];if(!p&&S.key){const L=legacyFor(MIN(S.key),S.year);if(L&&L.p.firstSubmittedAt)return wf(L.p,S.reviews[L.id])}return wf(p,S.reviews[curId()])};
+const curCode=()=>{const p=S.plans[curId()];if(!p&&S.key){const L=legacyFor(MIN(S.key),S.year);if(L&&!L.p.archived&&L.p.firstSubmittedAt)return wf(L.p,S.reviews[L.id])}return wf(p,S.reviews[curId()])};
 const formEditable=()=>S.canWrite&&!!S.key&&(picCanEdit(curCode())||(S.isAdmin&&S.leaderEdit));
 
 /* ================= Change log ================= */
@@ -1007,8 +1009,8 @@ function loadForm(){
   if(!S.key||!MIN(S.key)){S.form=null;return}
   const p=S.plans[curId()];
   S.form=p?clone(p):blankPlan(S.key,S.year);
-  if(!p){const g=MIN(S.key),lid=g?.isMin?docId(S.year,g.leadKey):null,lp=lid&&S.plans[lid];
-    if(isLegacy(lid,lp)){const mine=(lp.trainings||[]).filter(t=>legacyMin(t,g.leadKey)===g.mkey).map(clone);
+  if(!p||isEmptyPlan(p)){const g=MIN(S.key),lid=g?.isMin?docId(S.year,g.leadKey):null,lp=lid&&S.plans[lid];
+    if(lp&&/^\d{4}_ld/.test(lid)){const mine=(lp.trainings||[]).filter(t=>legacyMin(t,g.leadKey)===g.mkey).map(clone);
       if(mine.length){S.form.trainings=mine;S.form.pic=lp.pic||S.form.pic;S.form.coPics=lp.coPics||"";S.form.goal=lp.goal||"";if(lp.lowReq?.[g.mkey])S.form.lowReq={[g.mkey]:clone(lp.lowReq[g.mkey])};S.form.fromLegacy=true}}}
   S.form.trainings=S.form.trainings||[];
   S.dirty=false;S.remoteChanged=false;S.leaderEdit=false;S.multiOpen=false;
@@ -1421,7 +1423,7 @@ async function migrateLegacy(btn){
       const ids=[];
       for(const [gk,ts] of Object.entries(groups)){
         const nid=docId(p.year,gk), g=MIN(gk);
-        if(S.plans[nid]){skipped.push(g.name);continue}
+        if(S.plans[nid]&&!isEmptyPlan(S.plans[nid])){skipped.push(g.name);continue}
         const np=Object.assign(clone(p),{ministry:gk,leadPlan:true,trainings:clone(ts),frequency:ts.length,lowReq:p.lowReq?.[g.mkey]?{[g.mkey]:clone(p.lowReq[g.mkey])}:{},migratedFrom:id});
         delete np.archived; delete np.migratedTo;
         np.log=withLog(p,logEntry("Moved from the combined lead plan","",[`${ts.length} training(s) for ${g.name}`]));
