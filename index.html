@@ -599,7 +599,7 @@ function blankPlan(k,y){const m=MIN(k);return {ministry:k,year:y,leadPlan:!!m?.i
 const QMIN=()=>Number(S.cfg.minPerLead)||3, QMAX=()=>Number(S.cfg.maxPerLead)||4;
 const mOfT=(t,k)=>{const u=MIN(t.unit||k);return u?.base||u?.key||k};
 function quotaRows(g,trainings){const inM=(t,m)=>t.delivery?.status!=="Cancelled"&&(t.unit?unitParts(t.unit).some(x=>(MIN(x)?.base||x)===m.key):false);const ext=m=>!g.isMin?0:Object.entries(S.plans).filter(([id,p])=>p.year===S.year&&!p.archived&&p.ministry!==g.key&&MIN(p.ministry)?.isMin).reduce((a,[,p])=>a+(p.trainings||[]).filter(t=>inM(t,m)).length,0);return g.ministries.map(m=>({m,ext:ext(m),n:ext(m)+(trainings||[]).filter(t=>(t.unit?unitParts(t.unit).some(x=>(MIN(x)?.base||x)===m.key):mOfT(t)===m.key)&&t.delivery?.status!=="Cancelled").length,need:m.kpi!==false}))}
-const quotaMax=g=>QMAX()*g.ministries.length;
+const quotaMax=()=>Infinity; // no upper limit: at least QMIN() per ministry
 const slug=s=>String(s||"").toLowerCase().replace(/[^a-z0-9]/g,"");
 const initials=n=>String(n||"?").replace(/^Ps\.\s*/,"").split(/\s+/).filter(Boolean).map(w=>w[0]).join("").slice(0,2).toUpperCase();
 const leadSort=(a,b)=>(/^Ps\./.test(b.name)-/^Ps\./.test(a.name))||a.name.localeCompare(b.name);
@@ -637,7 +637,7 @@ function suggestFor(k){
   m.ministries.forEach(mn=>{const us=unitsOf(mn);(SUG[mn.key]||[]).slice(0,QMAX()).forEach(([date,start,end,code,team],i)=>pick.push({date,start,end,code,team,unit:us[i%us.length]?.key||""}))});
   return pick.sort((a,b)=>a.date.localeCompare(b.date));
 }
-function planDueText(lead,y,k){return `Hi ${lead},\n\nFriendly reminder: please submit your *${y} ministry training plan* (${QMIN()}-${QMAX()} trainings for each ministry you lead) in the Ministry Training Planner by *${fmtLong(dueFor(y,k))}*.\n\nThank you!`}
+function planDueText(lead,y,k){return `Hi ${lead},\n\nFriendly reminder: please submit your *${y} ministry training plan* (at least ${QMIN()} trainings for each ministry you lead) in the Ministry Training Planner by *${fmtLong(dueFor(y,k))}*.\n\nThank you!`}
 
 /* ================= Workflow ================= */
 const WF={none:["Not started","none"],draft:["Draft","draft"],review:["Awaiting review","sub"],edit_requested:["Edit requested","draft"],changes:["Changes requested","bad"],reopened:["Open for edits","draft"],pic_review:["Awaiting PIC acceptance","sub"],meeting:["Meeting needed","bad"],approved:["Approved","ok"]};
@@ -1011,7 +1011,8 @@ function loadForm(){
     if(isLegacy(lid,lp)){const mine=(lp.trainings||[]).filter(t=>legacyMin(t,g.leadKey)===g.mkey).map(clone);
       if(mine.length){S.form.trainings=mine;S.form.pic=lp.pic||S.form.pic;S.form.coPics=lp.coPics||"";S.form.goal=lp.goal||"";if(lp.lowReq?.[g.mkey])S.form.lowReq={[g.mkey]:clone(lp.lowReq[g.mkey])};S.form.fromLegacy=true}}}
   S.form.trainings=S.form.trainings||[];
-  S.dirty=false;S.remoteChanged=false;S.leaderEdit=false;
+  S.dirty=false;S.remoteChanged=false;S.leaderEdit=false;S.multiOpen=false;
+  Object.keys(S.open).forEach(k=>{if(/^t\d+$/.test(k))delete S.open[k]});if(S.form.trainings.length)S.open.t0=true;
 }
 function sec(id,step,title,sub,meta,body,cls=""){
   const open=S.open[id]!==undefined?S.open[id]:true;
@@ -1023,14 +1024,14 @@ function pageHead(title,text){return `<div class="pagehead"><h2>${esc(title)}</h
 function renderForm(){
   const v=$("#view-form");
   const yearOpts=S.cfg.years.map(y=>`<option value="${y}" ${y===S.year?"selected":""}>${y}</option>`).join("");
-  let html=pageHead("Yearly Ministry Training Plan",`Each ministry plans ${QMIN()}–${QMAX()} trainings a year and is submitted on its own. Submit your plan by <b>${esc(fmtLong(dueFor(S.year,S.key)))}</b>${S.cfg.dueExt?.[S.year+"_"+S.key]?" (extended)":""}. Your delivery counts toward your yearly KPI (Ministry Training, 10 points).`);
+  let html=pageHead("Yearly Ministry Training Plan",`Each ministry plans at least ${QMIN()} trainings a year and is submitted on its own. Fewer than ${QMIN()} needs leadership approval. Submit your plan by <b>${esc(fmtLong(dueFor(S.year,S.key)))}</b>${S.cfg.dueExt?.[S.year+"_"+S.key]?" (extended)":""}. Your delivery counts toward your yearly KPI (Ministry Training, 10 points).`);
   if(!S.canWrite) html+=`<div class="note warn">You can view plans but not save them.</div>`;
   const pickBody=`<div class="grid">${pickerHtml()}<label class="f">Plan year<select id="sel-year">${yearOpts}</select></label></div>
     <div class="paper slim"><span class="pt small">Prefer paper? Print the form and hand it to the church office.</span>
     <div class="row"><button class="btn icon" type="button" id="btn-blankpdf" title="Download printable form (PDF)" aria-label="Download printable form (PDF)">${ICON.print}</button>
     ${S.key&&S.plans[curId()]?`<button class="btn icon" type="button" id="btn-planpdf" title="Download this plan (PDF)" aria-label="Download this plan (PDF)">${ICON.pdf}</button>`:""}</div></div>`;
   const LG=leadOfKey(S.key), tabs=LG?minGroupsOfLead(LG.key):[];
-  const tabHtml=tabs.length?`<div class="mintabs" role="tablist" aria-label="Your ministries">${tabs.map(g=>{const ms=minStatus(g,S.year),c=ms.code,[bg,fg]=mColor(g.mkey),n=ms.n;return `<button type="button" role="tab" class="mintab ${g.key===S.key?"on":""}" aria-selected="${g.key===S.key}" data-mtab="${g.key}" style="--mbg:${bg};--mfg:${fg}"><span class="mt-name">${esc(g.name)}</span><span class="mt-meta">${n}/${QMAX()} · ${esc(WF[c]?.[0]||"Not started")}</span></button>`}).join("")}</div>`:"";
+  const tabHtml=tabs.length?`<div class="mintabs" role="tablist" aria-label="Your ministries">${tabs.map(g=>{const ms=minStatus(g,S.year),c=ms.code,[bg,fg]=mColor(g.mkey),n=ms.n;return `<button type="button" role="tab" class="mintab ${g.key===S.key?"on":""}" aria-selected="${g.key===S.key}" data-mtab="${g.key}" style="--mbg:${bg};--mfg:${fg}"><span class="mt-name">${esc(g.name)}</span><span class="mt-meta">${n} training${n===1?"":"s"} · ${esc(WF[c]?.[0]||"Not started")}</span></button>`}).join("")}</div>`:"";
   html+=sec("pick","Step 1","Ministry Lead & Year","",LG?`<span class="small muted">${esc(LG.name)} · ${S.year}</span>`:"",pickBody+tabHtml);
   if(S.isAdmin&&Object.entries(S.plans).some(([id,p])=>isLegacy(id,p)))html+=`<div class="note warn row spread"><span><b>Old combined plans found.</b> Some leads saved one plan for all their ministries. Move them into separate ministry plans so each can be submitted and approved on its own. Status and approvals are kept.</span><button class="btn small" type="button" id="btn-migrate">Move to ministry plans</button></div>`;
   if(!S.key||!MIN(S.key)){v.innerHTML=html+`<div class="card empty">Choose your name above to open your ministry plans.</div>`;bindForm();$("#savebar").hidden=true;return}
@@ -1066,7 +1067,7 @@ function renderForm(){
     <details class="plain"><summary>Dates already taken by other ministries in ${S.year}</summary><div class="chips" id="taken"></div></details>
     ${ed&&suggestFor(S.key).length&&S.year===2027&&f.trainings.length===0?`<div class="note info row spread"><span>Start from the suggested 2027 dates and courses, then adjust.</span><button class="btn small" id="btn-suggest" type="button">Fill suggested dates</button></div>`:""}
     ${paperBlock(saved)}`;
-  html+=sec("plan","Step 2",m.isMin?`${m.name} · Plan Details`:"Plan Details","",`<span class="small muted">${f.trainings.length} of ${m.isMin?QMAX():want} trainings</span>`,pBody);
+  html+=sec("plan","Step 2",m.isMin?`${m.name} · Plan Details`:"Plan Details","",`<span class="small muted">${m.isMin?`${f.trainings.length} training${f.trainings.length===1?"":"s"}`:`${f.trainings.length} of ${want} trainings`}</span>`,pBody);
   // trainings
   html+=`<div class="stephead"><span class="stepnum">3</span><b>${m.isMin?esc(m.name)+" ":""}Trainings</b><div class="row"><button class="btn small ghost" type="button" id="btn-expand">Expand all</button><button class="btn small ghost" type="button" id="btn-collapse">Collapse all</button></div></div><div class="step3">`;
   f.trainings.forEach((t,i)=>{html+=trainingSec(t,i,ro,code)});
@@ -1269,18 +1270,20 @@ function bindForm(){
     const src=S.form.trainings[i],t=clone(src);["date","delivery","request","prep","extendedTo","people","regLink"].forEach(x=>delete t[x]);
     const own=(g?.units||[]).map(u=>u.key),cur=unitParts(src.unit);
     if(cur.length===1&&own.length>1){const used=new Set(S.form.trainings.flatMap(x=>unitParts(x.unit)));const nxt=own.find(k=>k!==cur[0]&&!used.has(k))||own[(own.indexOf(cur[0])+1)%own.length];if(nxt&&nxt!==cur[0]){t.unit=nxt;if(!src.team||src.team===MIN(cur[0])?.team)t.team=MIN(nxt)?.team||t.team}}
-    S.form.trainings.splice(i+1,0,t);const op={};Object.keys(S.open).forEach(k=>{const m=/^t(\d+)$/.exec(k);if(!m){op[k]=S.open[k];return}const n=+m[1];op["t"+(n>i?n+1:n)]=S.open[k]});op["t"+(i+1)]=true;S.open=op;
+    S.form.trainings.splice(i+1,0,t);const op={};Object.keys(S.open).forEach(k=>{const m=/^t(\d+)$/.exec(k);if(!m){op[k]=S.open[k];return}const n=+m[1];op["t"+(n>i?n+1:n)]=S.open[k]});if(!S.multiOpen)Object.keys(op).forEach(k=>{if(/^t\d+$/.test(k))op[k]=false});op["t"+(i+1)]=true;S.open=op;
     markDirty();renderForm();document.querySelector(`[data-sec="t${i+1}"]`)?.scrollIntoView({behavior:"smooth",block:"start"});toast(`Copied to Training #${i+2}${t.unit!==src.unit?` for ${minName(t.unit)}`:""}. Set its date, then save.`)});
   v.querySelectorAll("[data-rm]").forEach(b=>b.onclick=e=>{e.preventDefault();const i=+b.dataset.rm;
     if(b.dataset.armed!=="1"){b.dataset.armed="1";b.textContent="Click again to remove";setTimeout(()=>{b.dataset.armed="";b.textContent="Remove"},4000);return}
     S.form.trainings.splice(i,1);markDirty();renderForm()});
-  const add=$("#btn-add"); if(add) add.onclick=()=>{const n=S.form.trainings.length;S.form.trainings.push(blankTraining(S.key));S.open["t"+n]=true;markDirty();renderForm();document.querySelector(`[data-sec="t${n}"]`)?.scrollIntoView({behavior:"smooth",block:"start"})};
+  const add=$("#btn-add"); if(add) add.onclick=()=>{const n=S.form.trainings.length;S.form.trainings.push(blankTraining(S.key));if(!S.multiOpen)Object.keys(S.open).forEach(k=>{if(/^t\d+$/.test(k))S.open[k]=false});S.open["t"+n]=true;markDirty();renderForm();document.querySelector(`[data-sec="t${n}"]`)?.scrollIntoView({behavior:"smooth",block:"start"})};
   const sug=$("#btn-suggest"); if(sug) sug.onclick=()=>{
     S.form.trainings=suggestFor(S.key).map(({date,start,end,code,team,unit})=>{const t=blankTraining(S.key);if(unit){t.unit=unit;t.team=MIN(unit)?.team||t.team}const c=courseFor(unit||S.key,code);Object.assign(t,{date,start,end,course:c?code:"",covers:c?.covers||"",outcome:c?.outcome||""});if(team&&!unit)t.team=team;if(c&&/External/.test(c.by))t.trainerType="External";if(code==="E1"){t.venue="External Venue";t.format="Certification Course"}return t});
     markDirty();renderForm();toast("Suggested dates filled. Review each training, then save.");
   };
-  $("#btn-expand")?.addEventListener("click",()=>{v.querySelectorAll("details.sec").forEach(d=>d.open=true)});
-  $("#btn-collapse")?.addEventListener("click",()=>{v.querySelectorAll("details.sec").forEach(d=>{if(d.dataset.sec!=="pick")d.open=false})});
+  $("#btn-expand")?.addEventListener("click",()=>{S.multiOpen=true;v.querySelectorAll("details.sec").forEach(d=>d.open=true)});
+  $("#btn-collapse")?.addEventListener("click",()=>{S.multiOpen=false;v.querySelectorAll("details.sec").forEach(d=>{if(d.dataset.sec!=="pick")d.open=false})});
+  /* one training open at a time, unless "Expand all" was used */
+  v.querySelectorAll("details.tsec").forEach(d=>d.addEventListener("toggle",()=>{if(!d.open||S.multiOpen)return;v.querySelectorAll("details.tsec").forEach(o=>{if(o!==d&&o.open)o.open=false})}));
   const up=$("#paper-file"); if(up) up.onchange=()=>attachPaper(up);
   const lc=$("#lead-comment"); if(lc) lc.oninput=()=>S.leadComment=lc.value;
   v.querySelectorAll("[data-lead]").forEach(b=>b.onclick=()=>leadAction(b.dataset.lead,b));
@@ -1315,8 +1318,8 @@ function refreshDerived(only){
   f.trainings.forEach((_,i)=>paint(i));
   const n=f.trainings.length, want=Number(f.frequency)||0;
   const cn=$("#countnote"); if(cn) cn.textContent=n<want?`${n} of ${want} trainings added`:`${n} trainings planned`;
-  const qn=$("#quota"); if(qn){const lo=QMIN(),hi=QMAX();const g=MIN(S.key);if(g?.isLead){const rows=quotaRows(g,f.trainings),LR=f.lowReq||{},bad=rows.some(r=>(r.need&&r.n<lo&&!(LR[r.m.key]?.ask&&LR[r.m.key].status!=="declined"))||r.n>hi);qn.className="span-all qbar "+(bad?"warn":"ok");let anyLow=false;rows.forEach(r=>{const bx=document.querySelector(`[data-lrbox="${r.m.key}"]`),show=r.need&&r.n<lo;if(bx)bx.hidden=!show;if(show)anyLow=true});const lw=$("#lowreq");if(lw)lw.hidden=!anyLow;
-    qn.innerHTML=`<span class="qlabel">${bad?"⚠":"✓"} ${lo}–${hi} per ministry</span>${rows.map(r=>{const [bg,fg]=mColor(r.m.key),lr=LR[r.m.key],st=r.n>hi?"too many":r.need&&r.n<lo?(lr?.ask&&lr.status!=="declined"?(lr.status==="approved"?"fewer approved":"fewer requested"):`${lo-r.n} more`):"";return `<span class="qrow ${r.n>hi?"over":r.need&&r.n<lo&&!(lr?.ask&&lr.status!=="declined")?"under":"done"}" style="background:${bg};color:${fg}">${esc(r.m.name)} <b>${r.n}/${hi}</b>${st?` <em>· ${st}</em>`:" ✓"}</span>`}).join("")}`}}
+  const qn=$("#quota"); if(qn){const lo=QMIN(),hi=QMAX();const g=MIN(S.key);if(g?.isLead){const rows=quotaRows(g,f.trainings),LR=f.lowReq||{},bad=rows.some(r=>(r.need&&r.n<lo&&!(LR[r.m.key]?.ask&&LR[r.m.key].status!=="declined")));qn.className="span-all qbar "+(bad?"warn":"ok");let anyLow=false;rows.forEach(r=>{const bx=document.querySelector(`[data-lrbox="${r.m.key}"]`),show=r.need&&r.n<lo;if(bx)bx.hidden=!show;if(show)anyLow=true});const lw=$("#lowreq");if(lw)lw.hidden=!anyLow;
+    qn.innerHTML=`<span class="qlabel">${bad?"⚠":"✓"} At least ${lo} per ministry</span>${rows.map(r=>{const [bg,fg]=mColor(r.m.key),lr=LR[r.m.key],st=r.n<0?"":r.need&&r.n<lo?(lr?.ask&&lr.status!=="declined"?(lr.status==="approved"?"fewer approved":"fewer requested"):`${lo-r.n} more`):"";return `<span class="qrow ${r.n<0?"over":r.need&&r.n<lo&&!(lr?.ask&&lr.status!=="declined")?"under":"done"}" style="background:${bg};color:${fg}">${esc(r.m.name)} <b>${r.n}</b>${st?` <em>· ${st}</em>`:" ✓"}</span>`}).join("")}`}}
   const sp=$("#spreadnote"); if(sp){const miss=spreadIssues(f);sp.className="note small "+(miss.length?"warn":"info");sp.textContent=want?`Spread: ${want} trainings means ${spreadWord(want)}${periods(want).length?` (${periods(want).map(p=>p.name.split(" ")[0]).join(", ")})`:""}, so the team isn't rushing at year end.${miss.length?` Nothing planned yet in: ${miss.join(", ")}.`:""}`:""}
   const tk=$("#taken"); if(tk){const es=allEntries(S.year).filter(e=>e.k!==S.key);tk.innerHTML=es.length?es.map(e=>`<span class="chip"><b>${esc(fmtDate(e.t.date))}</b> · ${esc(minName(e.k))}</span>`).join(""):`<span class="muted small">No other ministry has saved dates yet.</span>`}
   const clashes=f.trainings.reduce((a,t,i)=>a+checksFor(S.key,t,S.year,i,f).filter(x=>x[0]==="bad").length,0);
@@ -1341,11 +1344,11 @@ function refreshDerivedSum(){ if(S.form){const n=S.form.trainings.length,want=Nu
 function validate(){
   const f=S.form, errs=[], mark=id=>document.getElementById(id)?.classList.add("missing");
   if(!String(f.pic||"").trim()){errs.push("Ministry lead / PIC");mark("p-pic")}
-  if(!(Number(f.frequency)>=1)){errs.push("Trainings planned this year");mark("p-freq")}
+  if(!f.leadPlan&&!(Number(f.frequency)>=1)){errs.push("Trainings planned this year");mark("p-freq")}
   if(f.leadPlan){const g=MIN(S.key);if(g)quotaRows(g,f.trainings).forEach(r=>{const lr=(f.lowReq||{})[r.m.key];
     if(r.need&&r.n<QMIN()){ if(lr?.ask&&lr.status==="declined") errs.push(`${r.m.name}: leadership declined fewer trainings. Add ${QMIN()-r.n} more`);
       else if(lr?.ask&&!String(lr.reason||"").trim()){errs.push(`${r.m.name}: justification for fewer than ${QMIN()} trainings`);mark(`lr-${r.m.key}`)}
-      else if(!lr?.ask) errs.push(`${r.m.name}: plan at least ${QMIN()} trainings (you have ${r.n}), or ask leadership to approve fewer`)}if(r.n>QMAX())errs.push(`${r.m.name}: no more than ${QMAX()} trainings (you have ${r.n})`)})}
+      else if(!lr?.ask) errs.push(`${r.m.name}: plan at least ${QMIN()} trainings (you have ${r.n}), or ask leadership to approve fewer`)}})}
   else{if(Number(f.frequency)!==4&&!String(f.freqReason||"").trim()){errs.push("Reason for not planning 4 trainings");mark("p-reason")}
   if(f.trainings.length<Number(f.frequency)) errs.push(`${Number(f.frequency)-f.trainings.length} more training(s) to reach ${f.frequency}`);}
   f.trainings.forEach((t,i)=>{
@@ -1620,7 +1623,7 @@ function renderOverview(){
       <div class="ov-num">${x.p?.trainings?.length||0}/${x.pr.want}<span>planned</span></div>
       <div class="ov-num">${x.p?rm(planCost(x.p)):"—"}<span>est. cost</span></div>
       <button class="btn small ov-open" type="button" data-open="${x.m.key}">Open</button></div>`});
-  v.innerHTML=pageHead(`${y} Plans Overview`,`Submission status and training progress for every ministry lead (${QMIN()}–${QMAX()} trainings for each ministry they lead). Plans are due ${esc(fmtLong(dueDate(y)))}; on-time submission earns the "Plan on time" points in the Ministry Training KPI.`)+
+  v.innerHTML=pageHead(`${y} Plans Overview`,`Submission status and training progress for every ministry lead (at least ${QMIN()} trainings for each ministry). Plans are due ${esc(fmtLong(dueDate(y)))}; on-time submission earns the "Plan on time" points in the Ministry Training KPI.`)+
   `<div class="card toolbar"><label class="f" style="display:flex;align-items:center;gap:8px">Year<select id="ov-year" style="width:auto;margin:0">${S.cfg.years.map(x=>`<option ${x===y?"selected":""}>${x}</option>`).join("")}</select></label>
    <div class="row"><button class="btn small primary" type="button" id="ov-ye">${ICON.pdf} Year-End Report</button><button class="btn small" type="button" id="ov-pdf">${ICON.pdf} PDF Report</button><button class="btn small" type="button" id="ov-csv">${ICON.csv} CSV</button></div></div>
   <div class="kpi"><div><span>Plans submitted</span><b>${sub} / ${kpiRows.length}</b></div><div><span>Approved</span><b>${appr} / ${kpiRows.length}</b></div><div><span>Unfulfilled</span><b style="color:${all.reduce((a,x)=>a+x.pr.unf,0)?"var(--red)":"inherit"}">${all.reduce((a,x)=>a+x.pr.unf,0)}</b></div><div><span>Trainings held</span><b>${held} / ${sess}</b></div><div><span>Est. total cost</span><b>${rm(total)}</b></div></div>
@@ -1695,8 +1698,8 @@ function renderSettings(){
       <div class="row"><input id="set-newyear" type="number" placeholder="e.g. ${Math.max(...d.years)+1}" style="width:120px"><button class="btn small" type="button" id="set-addyear">+ Add Year</button></div>
       <div class="grid" style="max-width:420px"><label class="f">Plans due (month)<select id="set-duem">${MONL.map((n,i)=>`<option value="${i+1}" ${d.dueMonth===i+1?"selected":""}>${n}</option>`).join("")}</select></label><label class="f">Day<input id="set-dued" type="number" min="1" max="31" value="${d.dueDay}"></label></div>
       <div class="small muted">Plans for a year are due on this date in the year before (default 17 December). For ${d.years[0]||""}: ${esc(fmtLong(`${(d.years[0]||2027)-1}-${String(d.dueMonth).padStart(2,"0")}-${String(d.dueDay).padStart(2,"0")}`))}.</div>
-      <div class="grid" style="max-width:420px"><label class="f">Minimum trainings per ministry<input id="set-qmin" type="number" min="1" max="12" value="${d.minPerLead||3}"></label><label class="f">Maximum trainings per ministry<input id="set-qmax" type="number" min="1" max="12" value="${d.maxPerLead||4}"></label></div>
-      <div class="small muted">Each ministry needs this many. A lead with 2 ministries plans 2 × these numbers in one plan.</div>`;
+      <div class="grid" style="max-width:420px"><label class="f">Minimum trainings per ministry<input id="set-qmin" type="number" min="1" max="12" value="${d.minPerLead||3}"></label><label class="f">Target per ministry (for progress bars)<input id="set-qmax" type="number" min="1" max="12" value="${d.maxPerLead||4}"></label></div>
+      <div class="small muted">Each ministry must plan at least the minimum; more is allowed. Below the minimum, the lead must ask leadership to approve.</div>`;
   if(tab==="holidays"){const hy=S.setHolYear&&d.years.map(String).includes(S.setHolYear)?S.setHolYear:String(d.years[0]);S.setHolYear=hy;
     body=`<div class="small muted">Used for warnings and suggested dates. Not shown on the calendar.</div><label class="f" style="max-width:200px">Year<select id="set-hy">${d.years.map(y=>`<option ${String(y)===hy?"selected":""}>${y}</option>`).join("")}</select></label>
       <label class="f">One per line: YYYY-MM-DD Name<textarea id="set-hol" style="min-height:240px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px">${esc((d.holidays[hy]||[]).map(([a,b])=>`${a} ${b}`).join("\n"))}</textarea></label><span class="small muted" id="hol-count">${(d.holidays[hy]||[]).length} dates</span>`}
@@ -1824,7 +1827,7 @@ function planPdf(k,p,y){
   const right=[m?minFull(k):"Ministry: ____________________",`Plan year: ${y||"______"}`];
   let yy=pdfHeader(doc,"Ministry Training Plan",filled?`Plan record · status: ${WF[wf(p,S.reviews[docId(y,k)])][0]}`:"Yearly planning form · Part A: plan details",right);
   doc.setFont(PF,"normal");doc.setFontSize(9);doc.setTextColor(...INKC);
-  const intro=doc.splitTextToSize(`Each ministry plans ${QMIN()}-${QMAX()} trainings a year, ideally one every quarter. Leads with more than one ministry fill in one plan and note the ministry and team for each training. Fill in Part A, then one Part B page per training. Submit by ${fmtLong(dueDate(y||S.year))}.`,CW);doc.text(intro,M,yy);yy+=intro.length*12+10;
+  const intro=doc.splitTextToSize(`Each ministry plans at least ${QMIN()} trainings a year, ideally one every quarter. Leads with more than one ministry fill in one plan and note the ministry and team for each training. Fill in Part A, then one Part B page per training. Submit by ${fmtLong(dueDate(y||S.year))}.`,CW);doc.text(intro,M,yy);yy+=intro.length*12+10;
   const half=(CW-14)/2;
   pField(doc,M,yy,half,m?.isLead?"Ministries":"Ministry",m?(m.isLead?minsLine(m):minFull(k)):"");yy=pField(doc,M+half+14,yy,half,"Plan year",y?String(y):"");
   pField(doc,M,yy,half,"Team PIC",p?.pic||m?.pic||"");yy=pField(doc,M+half+14,yy,half,"Co-PICs / helpers",p?.coPics||"");
