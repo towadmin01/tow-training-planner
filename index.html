@@ -598,7 +598,7 @@ function blankPlan(k,y){const m=MIN(k);return {ministry:k,year:y,leadPlan:!!m?.i
 /* ---- lead groups: one plan per ministry lead, shared 3–4 trainings across all their teams ---- */
 const QMIN=()=>Number(S.cfg.minPerLead)||3, QMAX=()=>Number(S.cfg.maxPerLead)||4;
 const mOfT=(t,k)=>{const u=MIN(t.unit||k);return u?.base||u?.key||k};
-function quotaRows(g,trainings){const inM=(t,m)=>t.delivery?.status!=="Cancelled"&&(t.unit?unitParts(t.unit).some(x=>(MIN(x)?.base||x)===m.key):false);const ext=m=>!g.isMin?0:Object.entries(S.plans).filter(([id,p])=>p.year===S.year&&!p.archived&&p.ministry!==g.key&&MIN(p.ministry)?.isMin).reduce((a,[,p])=>a+(p.trainings||[]).filter(t=>inM(t,m)).length,0);return g.ministries.map(m=>({m,ext:ext(m),n:ext(m)+(trainings||[]).filter(t=>(t.unit?unitParts(t.unit).some(x=>(MIN(x)?.base||x)===m.key):mOfT(t)===m.key)&&t.delivery?.status!=="Cancelled").length,need:m.kpi!==false}))}
+function quotaRows(g,trainings){const inM=(t,m)=>t.delivery?.status!=="Cancelled"&&(t.unit?unitParts(t.unit).some(x=>planBase(MIN(x)?.base||x)===m.key):false);const ext=m=>!g.isMin?0:Object.entries(S.plans).filter(([id,p])=>p.year===S.year&&!p.archived&&p.ministry!==g.key&&MIN(p.ministry)?.isMin).reduce((a,[,p])=>a+(p.trainings||[]).filter(t=>inM(t,m)).length,0);return g.ministries.map(m=>({m,ext:ext(m),n:ext(m)+(trainings||[]).filter(t=>(t.unit?unitParts(t.unit).some(x=>planBase(MIN(x)?.base||x)===m.key):planBase(mOfT(t))===m.key)&&t.delivery?.status!=="Cancelled").length,need:m.kpi!==false||!!g.kpi}))}
 const quotaMax=()=>Infinity; // no upper limit: at least QMIN() per ministry
 const slug=s=>String(s||"").toLowerCase().replace(/[^a-z0-9]/g,"");
 const initials=n=>String(n||"?").replace(/^Ps\.\s*/,"").split(/\s+/).filter(Boolean).map(w=>w[0]).join("").slice(0,2).toUpperCase();
@@ -614,16 +614,28 @@ function allLeads(){
 }
 const orderedLeads=(activeOnly=true)=>allLeads().filter(g=>!activeOnly||g.active);
 /* one plan per ministry: "mn"+ministry key; behaves like a lead plan for a single ministry */
-function allMinGroups(){return allLeads().flatMap(g=>g.ministries.map(m=>({key:"mn"+m.key,isLead:true,isMin:true,mkey:m.key,name:m.name,pic:g.pic||m.pic,leadKey:g.key,leadName:g.name,ministries:[m],units:unitsOf(m),kpi:m.kpi!==false&&m.active!==false,active:m.active!==false&&g.active,freq:QMAX(),short:initials(m.name),team:""})))}
+/* sub-ministries of a group ministry (e.g. Connect + Ushers under Connect & Hospitality) share one plan */
+const groupParent=k=>{const m=mins().find(x=>x.key===k),p=m?.parent&&mins().find(x=>x.key===m.parent);return p?.group?p:null};
+const planBase=b=>groupParent(b)?.key||b;
+function allMinGroups(){return allLeads().flatMap(g=>{const out=[],seen={};g.ministries.forEach(m=>{const p=groupParent(m.key);
+  if(p){const k="mn"+p.key;if(seen[k]){seen[k].units.push(...unitsOf(m));seen[k].subs.push(m);if(m.kpi!==false&&m.active!==false)seen[k].kpi=true;if(m.active!==false)seen[k].active=g.active;return}
+    const o={key:k,isLead:true,isMin:true,mkey:p.key,name:p.name,pic:g.pic||p.pic,leadKey:g.key,leadName:g.name,ministries:[p],subs:[m],units:unitsOf(m).slice(),kpi:m.kpi!==false&&m.active!==false,active:m.active!==false&&g.active,freq:QMAX(),short:initials(p.name),team:""};seen[k]=o;out.push(o);return}
+  out.push({key:"mn"+m.key,isLead:true,isMin:true,mkey:m.key,name:m.name,pic:g.pic||m.pic,leadKey:g.key,leadName:g.name,ministries:[m],units:unitsOf(m),kpi:m.kpi!==false&&m.active!==false,active:m.active!==false&&g.active,freq:QMAX(),short:initials(m.name),team:""})});return out})}
 const orderedMinGroups=(activeOnly=true)=>allMinGroups().filter(g=>!activeOnly||g.active);
 const minGroupsOfLead=lk=>allMinGroups().filter(g=>g.leadKey===lk&&g.active);
 const leadOfKey=k=>{const m=MIN(k);return m?.isMin?allLeads().find(l=>l.key===m.leadKey):m?.isLead?m:null};
 function chipUnits(g){if(!g?.isMin)return g?.units||[];const own=g.units,l=allLeads().find(x=>x.key===g.leadKey);return own.concat((l?.units||[]).filter(u=>!own.some(o=>o.key===u.key)))}
-const isLegacy=(id,p)=>/^\d{4}_ld/.test(id)&&p&&!p.archived;
+const isSubPlan=(id,p)=>{const m=/^\d{4}_mn(.+)$/.exec(id);return !!(m&&p&&!p.archived&&groupParent(m[1]))};
+const isLegacy=(id,p)=>((/^\d{4}_ld/.test(id))||isSubPlan(id,p))&&p&&!p.archived;
+/* trainings in date order (undated last), and a per-language count: EN #1, CN #1, EN+CN #1 */
+function sortByDate(arr){return arr.map((t,i)=>({t,i})).sort((a,b)=>(a.t.date||"9999").localeCompare(b.t.date||"9999")||(a.t.start||"").localeCompare(b.t.start||"")||a.i-b.i).map(x=>x.t)}
+function langOf(t){const L=new Set(unitParts(t.unit).map(k=>MIN(k)?.lang).map(l=>l==="English"?"EN":l==="Chinese"?"CN":"").filter(Boolean));return L.size===2?"EN+CN":[...L][0]||""}
+function langNums(ts){const c={},any=new Set((ts||[]).map(langOf).filter(Boolean));return (ts||[]).map(t=>{const l=langOf(t);if(!l||any.size<2)return "";c[l]=(c[l]||0)+1;return `${l} #${c[l]}`})}
+function sortForm(){if(!S.form)return false;const a=S.form.trainings,b=sortByDate(a);if(b.every((t,i)=>t===a[i]))return false;const op={};b.forEach((t,j)=>{const i=a.indexOf(t);if(S.open["t"+i])op["t"+j]=true});Object.keys(S.open).forEach(k=>{if(!/^t\d+$/.test(k))op[k]=S.open[k]});S.form.trainings=b;S.open=op;return true}
 const isBlankT=t=>!t.course&&!t.customTitle&&!t.date&&!String(t.covers||"").trim()&&!String(t.outcome||"").trim();
 const isEmptyPlan=p=>!!p&&!p.firstSubmittedAt&&(p.trainings||[]).every(isBlankT);
 /* until leadership moves an old combined lead plan, show its status for each ministry it covers */
-function legacyMin(t,leadKey){const u=unitParts(t.unit)[0];const b=u?(MIN(u)?.base||u):"";return b&&MIN("mn"+b)?b:(minGroupsOfLead(leadKey)[0]?.mkey||"")}
+function legacyMin(t,leadKey){const u=unitParts(t.unit)[0];const b=u?planBase(MIN(u)?.base||u):"";return b&&MIN("mn"+b)?b:(minGroupsOfLead(leadKey)[0]?.mkey||"")}
 function legacyFor(g,y){if(!g?.isMin)return null;const id=docId(y,g.leadKey),p=S.plans[id];if(!p)return null;const own=S.plans[docId(y,g.key)];if(own&&!isEmptyPlan(own))return null;const ts=(p.trainings||[]).filter(t=>legacyMin(t,g.leadKey)===g.mkey);return ts.length||p.lowReq?.[g.mkey]?{id,p,ts}:null}
 function minStatus(g,y){const id=docId(y,g.key),p=S.plans[id];if(p&&!isEmptyPlan(p))return {p,code:wf(p,S.reviews[id]),n:quotaRows(g,p.trainings||[])[0]?.n||0,submitted:!!p.firstSubmittedAt};const L=legacyFor(g,y);if(L&&L.ts.length)return {p:L.p,code:L.p.archived?"draft":wf(L.p,S.reviews[L.id]),n:L.ts.length,submitted:!L.p.archived&&!!L.p.firstSubmittedAt,legacy:true};if(p)return {p,code:wf(p,S.reviews[id]),n:0,submitted:false};return {p:null,code:"none",n:0,submitted:false}}
 const leadOfUnit=k=>allLeads().find(g=>g.units.some(u=>u.key===k));
@@ -1003,7 +1015,8 @@ function bindCopy(root){root.querySelectorAll("[data-copy]").forEach(b=>b.onclic
 /* ================= Plan Form ================= */
 function loadForm(){
   if(S.key&&String(S.key).startsWith("ld")){const gs=minGroupsOfLead(S.key);S.key=gs[0]?.key||""}
-  if(S.key&&!String(S.key).startsWith("mn")&&MIN(S.key)&&!MIN(S.key).isLead){const b=MIN(S.key).base||S.key;if(MIN("mn"+b))S.key="mn"+b}
+  if(S.key&&String(S.key).startsWith("mn")&&!MIN(S.key)&&groupParent(S.key.slice(2)))S.key="mn"+groupParent(S.key.slice(2)).key;
+  if(S.key&&!String(S.key).startsWith("mn")&&MIN(S.key)&&!MIN(S.key).isLead){const b=planBase(MIN(S.key).base||S.key);if(MIN("mn"+b))S.key="mn"+b}
   if(S.key&&MIN(S.key)&&!MIN(S.key).unit&&!MIN(S.key).isLead&&!S.plans[curId()]){S.key=""}
   if(!S.key&&S.uid){const g=orderedLeads().find(g=>g.pic===S.uid);if(g)S.key=minGroupsOfLead(g.key)[0]?.key||""}
   if(!S.key||!MIN(S.key)){S.form=null;return}
@@ -1011,8 +1024,10 @@ function loadForm(){
   S.form=p?clone(p):blankPlan(S.key,S.year);
   if(!p||isEmptyPlan(p)){const g=MIN(S.key),lid=g?.isMin?docId(S.year,g.leadKey):null,lp=lid&&S.plans[lid];
     if(lp&&/^\d{4}_ld/.test(lid)){const mine=(lp.trainings||[]).filter(t=>legacyMin(t,g.leadKey)===g.mkey).map(clone);
-      if(mine.length){S.form.trainings=mine;S.form.pic=lp.pic||S.form.pic;S.form.coPics=lp.coPics||"";S.form.goal=lp.goal||"";if(lp.lowReq?.[g.mkey])S.form.lowReq={[g.mkey]:clone(lp.lowReq[g.mkey])};S.form.fromLegacy=true}}}
+      if(mine.length){S.form.trainings=mine;S.form.pic=lp.pic||S.form.pic;S.form.coPics=lp.coPics||"";S.form.goal=lp.goal||"";if(lp.lowReq?.[g.mkey])S.form.lowReq={[g.mkey]:clone(lp.lowReq[g.mkey])};S.form.fromLegacy=true}}
+    if(!S.form.fromLegacy&&g?.subs){const sp=g.subs.map(x=>S.plans[docId(S.year,"mn"+x.key)]).filter(q=>q&&!q.archived);if(sp.length){S.form.trainings=sp.flatMap(q=>clone(q.trainings||[]));S.form.pic=sp[0].pic||S.form.pic;S.form.goal=sp.map(q=>q.goal).filter(Boolean).join(" ");S.form.fromLegacy=true}}}
   S.form.trainings=S.form.trainings||[];
+  if(picCanEdit(wf(p,S.reviews[curId()])))S.form.trainings=sortByDate(S.form.trainings);
   S.dirty=false;S.remoteChanged=false;S.leaderEdit=false;S.multiOpen=false;
   Object.keys(S.open).forEach(k=>{if(/^t\d+$/.test(k))delete S.open[k]});if(S.form.trainings.length)S.open.t0=true;
 }
@@ -1127,8 +1142,11 @@ function trainingSec(t,i,ro,code){
   const body=`
     <div class="grid">
       ${lead?(()=>{const sel=unitParts(t.unit),chip=(u,label)=>{const on=sel.includes(u.key),[bg,fg]=mColor(u.base||u.key);return `<label class="uchip ${on?"on":""}" style="${on?`background:${bg};color:${fg};border-color:${fg}55`:""}"><input type="checkbox" data-uck="${i}" value="${u.key}" ${on?"checked":""} ${ro}>${esc(label)}</label>`};
-        const own=lead.isMin?lead.units:chipUnits(lead), others=lead.isMin?chipUnits(lead).slice(own.length):[], langL=u=>lead.isMin&&own.length>1?(u.lang==="English"?"English":u.lang==="Chinese"?"Chinese":u.name):u.name;
-        const ownHtml=own.length>1||!lead.isMin?`<div class="f span-all"><span class="flab">${lead.isMin?"Team":"Ministry & team"}<span class="req">*</span> <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">${lead.isMin?"(tick both for a joint English & Chinese training)":"(tick more than one for a combined training)"}</span></span><div class="unitpick" id="${id("unit")}" role="group" aria-label="Team">${own.map(u=>chip(u,langL(u))).join("")}</div></div>`:`<div class="span-all" id="${id("unit")}"></div>`;
+        const own=lead.isMin?lead.units:chipUnits(lead), others=lead.isMin?chipUnits(lead).slice(own.length):[], oneBase=new Set(own.map(u=>u.base||u.key)).size===1, langL=u=>lead.isMin&&own.length>1&&oneBase?(u.lang==="English"?"English":u.lang==="Chinese"?"Chinese":u.name):u.name;
+        const subs=lead.isMin&&(lead.subs||[]).length>1?lead.subs:null, selSubs=new Set(sel.map(k=>MIN(k)?.base||k)), selLang=new Set(sel.map(k=>MIN(k)?.lang).filter(Boolean)), hasLang=subs&&own.some(u=>u.lang==="English"||u.lang==="Chinese");
+        const pill2=(attr,val,label,on)=>`<label class="uchip ${on?"on":""}" style="${on?"background:var(--soft-2);border-color:var(--brand);color:var(--brand)":""}"><input type="checkbox" ${attr}="${i}" value="${esc(val)}" ${on?"checked":""} ${ro}>${esc(label)}</label>`;
+        if(subs) return `<div class="f span-all"><span class="flab">Team<span class="req">*</span> <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">(tick one, or both for a joint training)</span></span><div class="unitpick" id="${id("unit")}" role="group" aria-label="Team">${subs.map(x=>pill2("data-usub",x.key,x.name,selSubs.has(x.key))).join("")}</div></div>${hasLang?`<div class="f span-all"><span class="flab">Language<span class="req">*</span> <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">(tick both for English & Chinese together)</span></span><div class="unitpick" role="group" aria-label="Language">${["English","Chinese"].map(l=>pill2("data-ulang",l,l,selLang.has(l))).join("")}</div></div>`:""}`+(others.length?`<details class="plain span-all" ${others.some(u=>sel.includes(u.key))?"open":""}><summary>Joint training with another of your ministries <span class="muted" style="font-weight:400">(optional)</span></summary><div class="unitpick" style="margin-top:8px">${others.map(u=>chip(u,u.name)).join("")}</div></details>`:"");
+        const ownHtml=own.length>1||!lead.isMin?`<div class="f span-all"><span class="flab">${lead.isMin?"Team":"Ministry & team"}<span class="req">*</span> <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">${lead.isMin?(oneBase?"(tick both for a joint English & Chinese training)":"(tick more than one for a joint training)"):"(tick more than one for a combined training)"}</span></span><div class="unitpick" id="${id("unit")}" role="group" aria-label="Team">${own.map(u=>chip(u,langL(u))).join("")}</div></div>`:`<div class="span-all" id="${id("unit")}"></div>`;
         const oth=others.length?`<details class="plain span-all" ${others.some(u=>sel.includes(u.key))?"open":""}><summary>Joint training with another of your ministries <span class="muted" style="font-weight:400">(optional)</span></summary><div class="unitpick" style="margin-top:8px">${others.map(u=>chip(u,u.name)).join("")}</div><div class="small muted" style="margin-top:4px">A joint training counts towards each ministry ticked.</div></details>`:"";
         return ownHtml+oth})():""}
       <label class="f span-all">Course<span class="req">*</span><select id="${id("course")}" data-t="${i}" data-k="course" ${ro}>${cOpts}</select></label>
@@ -1165,7 +1183,7 @@ function trainingSec(t,i,ro,code){
     </div></fieldset>
     ${code==="approved"&&t.date?waBox(id("wa"),inviteText(k,t,i),"WhatsApp invite for participants"):""}
     ${lifePanel(t,i,code,L)}`;
-  const sub=[t.unit?minName(t.unit):"",courseLabel(k,t),t.date?fmtDate(t.date):""].filter(Boolean).join(" · ");
+  const sub=[langNums(S.form?.trainings)[i]||"",t.unit?minName(t.unit):"",courseLabel(k,t),t.date?fmtDate(t.date):""].filter(Boolean).join(" · ");
   return sec("t"+i,"",`Training #${i+1}`,`<span id="${id("sub")}">${esc(sub)}</span>`,meta,body,"tsec");
 }
 function historyBlock(saved){
@@ -1242,8 +1260,17 @@ function bindForm(){
   const pp=$("#btn-planpdf"); if(pp) pp.onclick=()=>pdfOut(()=>planPdf(S.key,S.plans[curId()],S.year),`TOW-Training-Plan-${S.year}-${minName(S.key)}`,pp);
   bindCopy(v);
   if(!S.form) return;
+  v.querySelectorAll("[data-usub],[data-ulang]").forEach(el=>el.addEventListener("change",()=>{const i=+(el.dataset.usub??el.dataset.ulang),t=S.form.trainings[i],g=MIN(S.key);if(!t||!g)return;
+    const subs=[...v.querySelectorAll(`[data-usub="${i}"]:checked`)].map(c=>c.value), langs=[...v.querySelectorAll(`[data-ulang="${i}"]:checked`)].map(c=>c.value);
+    if(el.dataset.usub!=null&&el.checked&&!langs.length){const l=g.units.find(u=>u.lang==="English"||u.lang==="Chinese");if(l){langs.push("English");const c=v.querySelector(`[data-ulang="${i}"][value="English"]`);if(c)c.checked=true}}
+    const extra=[...v.querySelectorAll(`[data-uck="${i}"]:checked`)].map(c=>c.value), keys=[];
+    subs.forEach(sk=>{const us=g.units.filter(u=>(u.base||u.key)===sk);const byL=us.filter(u=>langs.includes(u.lang));(byL.length?byL:us.filter(u=>!(u.lang==="English"||u.lang==="Chinese"))).forEach(u=>keys.push(u.key))});
+    const order=chipUnits(g).map(u=>u.key), all=[...new Set(keys.concat(extra))].sort((a,b)=>order.indexOf(a)-order.indexOf(b)), prevTeam=MIN(t.unit)?.team, val=all.join("+");
+    t.unit=val; const u=MIN(val); if(u&&(!t.team||t.team===prevTeam||allUnits().some(x=>x.team===t.team)))t.team=u.team;
+    if(t.course&&t.course!=="custom"&&!courseFor(val,t.course))t.course="";
+    markDirty(); renderForm(); document.querySelector(`[data-sec="t${i}"] [value="${el.value}"]`)?.focus()}));
   v.querySelectorAll("[data-uck]").forEach(el=>el.addEventListener("change",()=>{const i=+el.dataset.uck,t=S.form.trainings[i];if(!t)return;
-    const keys=[...v.querySelectorAll(`[data-uck="${i}"]:checked`)].map(c=>c.value), lead=MIN(S.key), order=chipUnits(lead).map(u=>u.key);
+    const keys=[...v.querySelectorAll(`[data-uck="${i}"]:checked`)].map(c=>c.value).concat(unitParts(t.unit).filter(k=>!v.querySelector(`[data-uck="${i}"][value="${k}"]`))), lead=MIN(S.key), order=chipUnits(lead).map(u=>u.key);
     keys.sort((a,b)=>order.indexOf(a)-order.indexOf(b)); const prevTeam=MIN(t.unit)?.team, val=keys.join("+");
     t.unit=val; const u=MIN(val); if(u&&(!t.team||t.team===prevTeam||allUnits().some(x=>x.team===t.team)))t.team=u.team;
     if(t.course&&t.course!=="custom"&&!courseFor(val,t.course))t.course="";
@@ -1314,7 +1341,7 @@ function markDirty(){S.dirty=true;renderActions()}
 function refreshDerived(only){
   const f=S.form; if(!f) return;
   const paint=i=>{const t=f.trainings[i];const tot=$(`#t${i}-total`);if(tot)tot.textContent=rm(tCost(t));
-    const sub=$(`#t${i}-sub`);if(sub)sub.textContent=[courseLabel(S.key,t),langTag(t),t.date?fmtDate(t.date):""].filter(Boolean).join(" · ");
+    const sub=$(`#t${i}-sub`);if(sub)sub.textContent=[langNums(S.form.trainings)[i]||"",t.unit?minName(t.unit):"",courseLabel(S.key,t),t.date?fmtDate(t.date):""].filter(Boolean).join(" · ");
     const ctw=$(`#t${i}-ctw`);if(ctw)ctw.hidden=t.course!=="custom";
     const box=$(`#t${i}-chk`);if(box){const cs=checksFor(S.key,t,S.year,i,f);box.innerHTML=cs.length?cs.map(([l,m])=>`<div class="note ${l}">${esc(m)}</div>`).join(""):(t.date?`<div class="note ok">No clashes found for ${esc(fmtDate(t.date))}.</div>`:"")}};
   f.trainings.forEach((_,i)=>paint(i));
@@ -1374,6 +1401,7 @@ function showErrorBox(errs){
 let submitAck=0;
 async function save(submit){
   if(!S.db){toast("Saving isn't available right now. Reopen the page on claude.ai.");return}
+  if(sortForm())renderForm();
   if(submit){
     const errs=validate(); if(errs.length){showErrorBox(errs);return}
     const clashes=S.form.trainings.reduce((a,t,i)=>a+checksFor(S.key,t,S.year,i,S.form).filter(x=>x[0]==="bad").length,0);
@@ -1417,14 +1445,14 @@ async function migrateLegacy(btn){
   btn.disabled=true; let made=0, skipped=[];
   try{
     for(const [id,p] of olds){
-      const groups={};
-      (p.trainings||[]).forEach(t=>{const b=legacyMin(t,p.ministry);const g=MIN("mn"+b);if(g)(groups[g.key]=groups[g.key]||[]).push(t)});
-      Object.keys(p.lowReq||{}).forEach(b=>{if(MIN("mn"+b))groups["mn"+b]=groups["mn"+b]||[]});
+      const sub=isSubPlan(id,p), lk=sub?(allLeads().find(l=>l.ministries.some(m=>"mn"+m.key===p.ministry))?.key||""):p.ministry, groups={};
+      (p.trainings||[]).forEach(t=>{const b=legacyMin(t,lk);const g=MIN("mn"+b);if(g)(groups[g.key]=groups[g.key]||[]).push(t)});
+      Object.keys(p.lowReq||{}).forEach(b=>{const k="mn"+planBase(b);if(MIN(k))groups[k]=groups[k]||[]});
       const ids=[];
       for(const [gk,ts] of Object.entries(groups)){
         const nid=docId(p.year,gk), g=MIN(gk);
-        if(S.plans[nid]&&!isEmptyPlan(S.plans[nid])){skipped.push(g.name);continue}
-        const np=Object.assign(clone(p),{ministry:gk,leadPlan:true,trainings:clone(ts),frequency:ts.length,lowReq:p.lowReq?.[g.mkey]?{[g.mkey]:clone(p.lowReq[g.mkey])}:{},migratedFrom:id});
+        if(S.plans[nid]&&!isEmptyPlan(S.plans[nid])){if(sub&&!S.plans[nid].firstSubmittedAt){const tp=clone(S.plans[nid]);tp.trainings=(tp.trainings||[]).concat(clone(ts));tp.log=withLog(tp,logEntry("Trainings added from "+id,"",[]));await S.db.doc("plans/"+nid).set(tp);S.plans[nid]=tp;ids.push(nid);made++}else skipped.push(g.name);continue}
+        const np=Object.assign(clone(p),{ministry:gk,leadPlan:true,trainings:clone(ts),frequency:ts.length,lowReq:(()=>{const lr={};Object.entries(p.lowReq||{}).forEach(([b,r])=>{if(planBase(b)===g.mkey)lr[g.mkey]=clone(r)});return lr})(),migratedFrom:id});
         delete np.archived; delete np.migratedTo;
         np.log=withLog(p,logEntry("Moved from the combined lead plan","",[`${ts.length} training(s) for ${g.name}`]));
         await S.db.doc("plans/"+nid).set(np); S.plans[nid]=np; ids.push(nid); made++;
@@ -1453,6 +1481,7 @@ async function leadAction(kind,btn){
   finally{btn.disabled=false}
 }
 async function leaderSave(btn){
+  if(sortForm())renderForm();
   const comment=($("#lead-comment")?.value||"").trim();
   if(!comment){S.open.lead=true;const lc=$("#lead-comment");lc?.classList.add("missing");lc?.scrollIntoView({behavior:"smooth",block:"center"});toast("Add a comment explaining your changes for the PIC.");return}
   const prev=S.plans[curId()], body=clone(S.form), changes=diffPlan(prev,body,S.key);
@@ -1574,7 +1603,7 @@ function renderCalendar(){
   let body="",lastM=-1;
   for(const e of entries){const m=pd(e.t.date).getMonth();if(m!==lastM){body+=`<tr class="month"><td colspan="5">${MONL[m]} ${y}</td></tr>`;lastM=m}
     const code=wf(e.p,S.reviews[e.id]);
-    body+=`<tr><td class="date" style="box-shadow:inset 4px 0 0 ${laneColor(e.k)}">${esc(fmtDate(e.t.date))}<div class="muted small">${esc(fmtTime(e.t.start))}${e.t.end?"–"+esc(fmtTime(e.t.end)):""}</div></td><td>${minTags(e.k)} <span class="muted small">#${e.i+1}</span>${langTag(e.t)?` <span class="pill none">${esc(langTag(e.t))}</span>`:""}<div class="muted small">${esc(courseLabel(e.k,e.t))}</div></td><td>${esc(e.t.pic)}<div class="muted small">${esc([e.t.venue,e.t.venueDetail].filter(Boolean).join(" · "))}</div></td><td>${pill(code)}</td><td>${clashKeys.has(e.key)?`<span class="pill bad">Clash</span>`:(()=>{const L=life(e.t,code);return ["held","due","overdue","unfulfilled","request","cancelled"].includes(L.k)?lifePill(L):""})()}</td></tr>`}
+    body+=`<tr><td class="date" style="box-shadow:inset 4px 0 0 ${laneColor(e.k)}">${esc(fmtDate(e.t.date))}<div class="muted small">${esc(fmtTime(e.t.start))}${e.t.end?"–"+esc(fmtTime(e.t.end)):""}</div></td><td>${minTags(e.k)} <span class="muted small">#${e.i+1}${langNums(e.p.trainings)[e.i]?" · "+langNums(e.p.trainings)[e.i]:""}</span>${langTag(e.t)?` <span class="pill none">${esc(langTag(e.t))}</span>`:""}<div class="muted small">${esc(courseLabel(e.k,e.t))}</div></td><td>${esc(e.t.pic)}<div class="muted small">${esc([e.t.venue,e.t.venueDetail].filter(Boolean).join(" · "))}</div></td><td>${pill(code)}</td><td>${clashKeys.has(e.key)?`<span class="pill bad">Clash</span>`:(()=>{const L=life(e.t,code);return ["held","due","overdue","unfulfilled","request","cancelled"].includes(L.k)?lifePill(L):""})()}</td></tr>`}
   v.innerHTML=pageHead(`${y} Training Calendar`,`Every ministry's saved training dates on one timeline. Ministries can share a date. A clash is flagged only when two trainings overlap in time (7am–10pm) and either share people or have no attendee list yet; each clash comes with a proposed new time or date.`)+
   `<div class="card row spread"><div class="row calf"><label class="f" style="display:flex;align-items:center;gap:8px">Year<select id="cal-year" style="width:auto;margin:0">${S.cfg.years.map(x=>`<option ${x===y?"selected":""}>${x}</option>`).join("")}</select></label>
     <select id="cal-lead" aria-label="Filter by lead"><option value="">All leads</option>${orderedLeads().map(g=>`<option value="${g.key}" ${cf.lead===g.key?"selected":""}>${esc(g.name)}</option>`).join("")}</select>
