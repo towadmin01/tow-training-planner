@@ -196,6 +196,9 @@ select:disabled{cursor:default;background-image:none;padding-right:9px}
 .uchip.other{border-style:dashed}
 .paper.slim{padding:6px 10px;background:transparent;border-style:dashed}.paper.slim .pt{flex:1;color:var(--muted)}
 .rtabs{display:flex;flex-wrap:wrap;gap:6px}
+.cokrow{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}.cokrow input{flex:1;min-width:200px}
+.pillbtn{all:unset;cursor:pointer;display:inline-block;border-radius:999px}.pillbtn:hover .pill{filter:brightness(.95);box-shadow:0 0 0 2px rgba(14,75,79,.18)}.pillbtn:focus-visible{outline:2px solid #0E4B4F;outline-offset:2px}
+.cm-back{position:fixed;inset:0;background:rgba(20,28,24,.45);display:flex;align-items:center;justify-content:center;z-index:200;padding:16px}.cm-box{background:#fff;border-radius:14px;max-width:560px;width:100%;max-height:90vh;overflow:auto;padding:18px;box-shadow:0 20px 60px rgba(0,0,0,.25)}
 .rsec{padding:14px 16px}.rhead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:8px}.rhead h3{margin:0;font-size:15px}
 .rcounts{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
 .rtable td{vertical-align:top}.rtable tr[data-ropen]{cursor:pointer}.rtable tr[data-ropen]:hover td{background:var(--soft)}
@@ -455,9 +458,9 @@ const C=(code,title,covers,outcome,by)=>({code,title,covers,outcome,by});
 const DEFAULTS={
  years:[2027,2028],
  dueMonth:12, dueDay:17,
- v:8,
+ v:9,
  minPerLead:3, maxPerLead:4,
- leaders:["Church Admin"],
+ leaders:["Church Admin","Ps. Christopher Mun","Ps. Marianne Chow"],
  staff:["Ps. Derick Wong","Ps. Jocelyn Yoong","Ps. Kenrick Kong","Ps. Kevin Ong","Ps. Marianne Chow","Ps. Melissa Lai","Ps. Michael Lia","Ps. Viven Tan","Cheah Kok Hon","Iris Yap","Jeremy Ong","Jessica Lim","Leon Wong","Mary Jane","Priscilla Chin","Siew Boon Ping","Wendy Ngo","Winnie Phang"],
  ministries:[
   {key:"levites",name:"Levites – Worship",parent:"",pic:"Ps. Kenrick Kong",picEn:"",picZh:"",team:"Worship team (musicians, vocalists, worship leaders)",freq:4,kpi:true,active:true},
@@ -666,7 +669,7 @@ function suggestFor(k){
 function planDueText(lead,y,k){return `Hi ${lead},\n\nFriendly reminder: please submit your *${y} ministry training plan* (at least ${QMIN()} trainings for each ministry you lead) in the Ministry Training Planner by *${fmtLong(dueFor(y,k))}*.\n\nThank you!`}
 
 /* ================= Workflow ================= */
-const WF={none:["Not started","none"],draft:["Draft","draft"],review:["Awaiting review","sub"],edit_requested:["Edit requested","draft"],changes:["Changes requested","bad"],reopened:["Open for edits","draft"],pic_review:["Awaiting PIC acceptance","sub"],meeting:["Meeting needed","bad"],approved:["Approved","ok"]};
+const WF={none:["Not started","none"],draft:["Draft","draft"],review:["Awaiting review","sub"],edit_requested:["Edit requested","draft"],changes:["Changes requested","bad"],reopened:["Open for edits","draft"],pic_review:["Awaiting PIC acceptance","sub"],accepted:["PIC accepted · awaiting approval","sub"],meeting:["Meeting needed","bad"],approved:["Approved","ok"]};
 function wf(p,r){
   if(!p||!p.status||p.status==="none") return "none";
   const sub=p.submittedAt||"";
@@ -675,7 +678,7 @@ function wf(p,r){
     if(r.decision==="approved") return "approved";
     if(r.decision==="changes") return "changes";
     if(r.decision==="reopened") return "reopened";
-    if(r.decision==="pic_review"){const pr=p.picResponse;if(pr&&pr.at>r.at)return pr.response==="accepted"?"approved":"meeting";return "pic_review"}
+    if(r.decision==="pic_review"){const pr=p.picResponse;if(pr&&pr.at>r.at)return pr.response==="accepted"?"accepted":"meeting";return "pic_review"}
   }
   if(p.status==="submitted"){ if(p.editRequest&&p.editRequest.at>sub) return "edit_requested"; return "review"; }
   return "draft";
@@ -731,9 +734,11 @@ function relation(a,b){
   const pa=people(a.t),pb=people(b.t);
   if(pa.length&&pb.length){const sh=sharedPeople(a.t,b.t);return sh.length?{kind:"people",names:sh}:{kind:"ok"}}
   if(sameBase(a.k,b.k)) return {kind:"ok",same:true};
+  if(clashOk(a.t)||clashOk(b.t)) return {kind:"ok",accepted:true,reason:(clashOk(a.t)?a.t:b.t).clashOk.reason};
   return {kind:"time"};
 }
 const isClash=r=>!!r&&(r.kind==="people"||r.kind==="time");
+const clashOk=t=>!!(t&&t.clashOk&&t.clashOk.date===t.date&&(t.clashOk.start||"")===(t.start||"")&&(t.clashOk.end||"")===(t.end||""));
 function occupancy(y){return allEntries(y).map(e=>({k:e.k,key:e.key,id:e.id,i:e.i,t:Object.assign({},e.t)}))}
 const weekendFree=(occ,k,date,selfKey)=>true;
 const canShare=()=>true;
@@ -780,10 +785,11 @@ function checksFor(k,t,year,idx,form){
     if(o.key===selfKey||o.id===docId(year,planKey)||o.id===docId(year,MIN(planKey)?.leadKey||"-")||o.t.date!==t.date) continue;
     const who=`${minName(o.k)} Training #${o.i+1} (${timeTxt(o.t)})`, r=relation(me,o);
     if(!r){res.push(["info",`Same day as ${who}. Times don't overlap, so it's fine.`]);continue}
+    if(r.kind==="ok"&&r.accepted){res.push(["info",`Overlaps ${who}. Clash accepted: ${r.reason||""}`,clashOk(t)?"accepted":""]);continue}
     if(r.kind==="ok"){res.push(["info",r.same?`Same time as ${who}, same ministry's other team. Allowed.`:`Same time as ${who}, but no one is on both attendee lists. Allowed.`]);continue}
     const s=getSug(), fix=s?` Suggested: ${s.sameDay?"same day, ":""}${slotTxt(s)}.`:"";
     if(r.kind==="people") res.push(["bad",`Not allowed: ${r.names.join(", ")} ${r.names.length>1?"are":"is"} also in ${who} at the same time. Change the time or the attendees.${fix}`,"people"]);
-    else res.push(["bad",`Time clash with ${who}.${fix} If the two trainings have different people, list the attendees on both to clear this.`]);
+    else res.push(["bad",`Time clash with ${who}.${fix} If the two trainings involve different people, accept the clash below with a short reason, or list the attendees on both.`,"time"]);
   }
   form?.trainings.forEach((x,j)=>{if(j!==idx&&x.date===t.date&&tOverlap(x,t))res.push(["warn",`Training #${j+1} of this plan is at the same time.`])});
   if(dow===5) res.push(["warn","Friday night is Prayer Meeting (8:30pm)."]);
@@ -947,7 +953,7 @@ function actionItems(y){
   const it={notsub:[],review:[],requests:[],upcoming:[],due:[],overdue:[],unfulfilled:[]};
   orderedMinGroups().forEach(u=>{const id=docId(y,u.key),p=S.plans[id];if(u.kpi&&!(p&&p.firstSubmittedAt))it.notsub.push({u,p:p||{pic:u.pic},id,code:wf(p,S.reviews[id])})});
   for(const u of orderedMinGroups()){const id=docId(y,u.key),p=S.plans[id];if(!p)continue;const code=wf(p,S.reviews[id]);
-    if(["review","edit_requested","meeting"].includes(code)) it.review.push({u,p,id,code});
+    if(["review","edit_requested","accepted","meeting"].includes(code)) it.review.push({u,p,id,code});
     (p.trainings||[]).forEach((t,i)=>{const L=life(t,code),x={u,p,t,i,L,id,code};
       if(t.request) it.requests.push(x); else if(it[L.k]) it[L.k].push(x)});
   }
@@ -1115,6 +1121,7 @@ function statusPanel(code,saved,rv){
       ${code==="edit_requested"?`<div class="note warn"><b>Edit requested:</b> ${esc(saved.editRequest?.reason||"")}</div>`:""}
       ${code==="meeting"?`<div class="note bad"><b>PIC asked to discuss:</b> ${esc(saved.picResponse?.note||"")} Arrange a meeting, then approve or edit the plan.</div>`:""}
       ${code==="pic_review"?`<div class="note info">Waiting for the PIC to accept your edits.</div>`:""}
+      ${code==="accepted"?`<div class="note ok">The PIC accepted your edits. Approve the plan to finish.</div>`:""}
       ${Object.entries(saved?.lowReq||{}).filter(([,r])=>r.ask).map(([mk,r])=>`<div class="note ${r.status==="approved"?"ok":r.status==="declined"?"bad":"warn"} small"><b>Fewer trainings requested: ${esc(r.name||minName(mk))}</b> (${r.n} instead of ${QMIN()})<div>${esc(r.reason||"")}</div><div class="row" style="margin-top:6px">${r.status==="approved"?`<span class="pill ok">Approved</span>`:r.status==="declined"?`<span class="pill bad">Declined</span>`:`<span class="pill sub">Waiting for your decision</span>`}<button class="btn small good" type="button" data-lowdec="${mk}" data-dec="approved">Approve</button><button class="btn small warn" type="button" data-lowdec="${mk}" data-dec="declined">Decline</button></div></div>`).join("")}
       <label class="f">Comment to the ministry lead<textarea id="lead-comment" placeholder="Feedback, reasons for changes, or what to fix">${esc(S.leadComment||"")}</textarea></label>
       ${S.leaderEdit?`<div class="note warn">You are editing this plan as leadership. Make your changes below, then use <b>Save & Send to PIC</b>. Every change is recorded.</div>`:
@@ -1134,7 +1141,7 @@ function statusPanel(code,saved,rv){
     body+=`<div class="note info"><b>Leadership edited your plan.</b> Please check the changes below, then accept them or ask to discuss.${lastLead?`<ul style="margin:6px 0 0;padding-left:18px">${lastLead.changes.slice(0,12).map(c=>`<li>${esc(c)}</li>`).join("")}</ul>`:""}</div>
       <label class="f">Note to leadership (needed if you ask to discuss)<textarea id="pic-note"></textarea></label>
       <div class="row"><button class="btn good" type="button" data-pic="accepted">Accept Changes</button><button class="btn warn" type="button" data-pic="discuss">Request Discussion</button></div>`;
-  }else if(["review","approved","meeting"].includes(code)&&S.canWrite){
+  }else if(["review","accepted","approved","meeting"].includes(code)&&S.canWrite){
     body+=`<div class="small muted">${code==="approved"?"Your plan is approved and locked.":"Your plan is locked while leadership reviews it."} To change it, ask leadership to reopen it.</div>
       <details class="plain"><summary>Request to edit</summary><div class="stack" style="margin-top:8px"><label class="f">What do you need to change, and why?<textarea id="edit-reason"></textarea></label><div><button class="btn" type="button" id="btn-reqedit">Send Edit Request</button></div></div></details>`;
   }else if(code==="edit_requested") body+=`<div class="note warn">Edit request sent: ${esc(saved.editRequest?.reason||"")}. Leadership will reopen the plan.</div>`;
@@ -1150,7 +1157,7 @@ function trainingSec(t,i,ro,code){
   const past=t.date&&t.date<=today();
   const L=life(t,code);
   const meta=`${t.date?lifePill(L):""}<span class="small money" id="${id("total")}"></span>${ro?"":`<button class="btn small ghost" type="button" data-dup="${i}" title="Copy this training, e.g. for the other language team">Duplicate</button><button class="btn small ghost" type="button" data-rm="${i}">Remove</button>`}`;
-  const canReport=S.canWrite&&["approved","pic_review","meeting","edit_requested"].includes(code);
+  const canReport=S.canWrite&&["approved","pic_review","accepted","meeting","edit_requested"].includes(code);
   const body=`
     <div class="grid">
       ${lead?(()=>{const sel=unitParts(t.unit),chip=(u,label)=>{const on=sel.includes(u.key),[bg,fg]=mColor(u.base||u.key);return `<label class="uchip ${on?"on":""}" style="${on?`background:${bg};color:${fg};border-color:${fg}55`:""}"><input type="checkbox" data-uck="${i}" value="${u.key}" ${on?"checked":""} ${ro}>${esc(label)}</label>`};
@@ -1263,6 +1270,11 @@ document.addEventListener("mousedown",e=>{const p=document.getElementById("msel-
 /* ---- bindings ---- */
 function bindForm(){
   const v=$("#view-form");
+  if(!v._cok){v._cok=1;v.addEventListener("click",e=>{const a=e.target.closest("[data-cok],[data-cundo]");if(!a||!S.form)return;
+    if(a.dataset.cok!==undefined){const i=+a.dataset.cok,t=S.form.trainings[i],inp=$(`#t${i}-cw`),why=(inp?.value||"").trim();if(!why){inp?.classList.add("missing");toast("Add a short reason, e.g. different personnel.");return}
+      t.clashOk={reason:why,date:t.date,start:t.start||"",end:t.end||"",at:nowIso(),by:S.uid||null};toast("Clash accepted. Save or submit to keep it.")}
+    else{delete S.form.trainings[+a.dataset.cundo].clashOk}
+    markDirty();refreshDerived()})}
   v.querySelectorAll("details.sec").forEach(d=>d.addEventListener("toggle",()=>{S.open[d.dataset.sec]=d.open}));
   v.querySelectorAll("[data-mtab]").forEach(b=>b.onclick=()=>{if(b.dataset.mtab===S.key)return;if(S.dirty&&!confirmLeave())return;S.key=b.dataset.mtab;try{localStorage.setItem("towtp.key",S.key)}catch(_){}S.leadComment="";S.open={plan:true};loadForm();renderForm();window.scrollTo({top:0,behavior:"smooth"})});
   $("#btn-migrate")?.addEventListener("click",e=>migrateLegacy(e.currentTarget));
@@ -1355,7 +1367,7 @@ function refreshDerived(only){
   const paint=i=>{const t=f.trainings[i];const tot=$(`#t${i}-total`);if(tot)tot.textContent=rm(tCost(t));
     const sub=$(`#t${i}-sub`);if(sub)sub.textContent=[langNums(S.form.trainings)[i]||"",t.unit?minName(t.unit):"",courseLabel(S.key,t)].filter(Boolean).join(" · ");const wh=$(`#t${i}-when`);if(wh)wh.textContent=whenTxt(t);
     const ctw=$(`#t${i}-ctw`);if(ctw)ctw.hidden=t.course!=="custom";
-    const box=$(`#t${i}-chk`);if(box){const cs=checksFor(S.key,t,S.year,i,f);box.innerHTML=cs.length?cs.map(([l,m])=>`<div class="note ${l}">${esc(m)}</div>`).join(""):(t.date?`<div class="note ok">No clashes found for ${esc(fmtDate(t.date))}.</div>`:"")}};
+    const box=$(`#t${i}-chk`);if(box){const cs=checksFor(S.key,t,S.year,i,f),ed=formEditable(),hasT=cs.some(c=>c[2]==="time");box.innerHTML=cs.length?cs.map(([l,m,tag])=>`<div class="note ${l}">${esc(m)}${tag==="accepted"&&ed?` <button type="button" class="btn small ghost" data-cundo="${i}">Undo</button>`:""}</div>`).join("")+(hasT&&ed?`<div class="cokrow"><input id="t${i}-cw" placeholder="Reason to accept the clash, e.g. different personnel"><button type="button" class="btn small" data-cok="${i}">Accept clash</button></div>`:""):(t.date?`<div class="note ok">No clashes found for ${esc(fmtDate(t.date))}.</div>`:"")}};
   f.trainings.forEach((_,i)=>paint(i));
   const n=f.trainings.length, want=Number(f.frequency)||0;
   const cn=$("#countnote"); if(cn) cn.textContent=n<want?`${n} of ${want} trainings added`:`${n} trainings planned`;
@@ -1509,7 +1521,7 @@ async function picRespond(resp,btn){
   if(resp==="discuss"&&!note){$("#pic-note").classList.add("missing");toast("Add a note on what you'd like to discuss.");return}
   const p=S.plans[curId()]; btn.disabled=true;
   try{await S.db.doc("plans/"+curId()).update({picResponse:{response:resp,note,at:nowIso(),by:S.uid||null},log:withLog(p,logEntry(resp==="accepted"?"PIC accepted leadership changes":"PIC requested a discussion",note))});
-    toast(resp==="accepted"?"Changes accepted. Your plan is approved.":"Discussion requested. Leadership will arrange a meeting.")}
+    toast(resp==="accepted"?"Changes accepted. Leadership will give the final approval.":"Discussion requested. Leadership will arrange a meeting.")}
   catch(e){toast("Couldn't save. Try again.")}finally{btn.disabled=false}
 }
 async function requestEdit(btn){
@@ -1615,7 +1627,7 @@ function renderCalendar(){
   let body="",lastM=-1;
   for(const e of entries){const m=pd(e.t.date).getMonth();if(m!==lastM){body+=`<tr class="month"><td colspan="5">${MONL[m]} ${y}</td></tr>`;lastM=m}
     const code=wf(e.p,S.reviews[e.id]);
-    body+=`<tr><td class="date" style="box-shadow:inset 4px 0 0 ${laneColor(e.k)}">${esc(fmtDate(e.t.date))}<div class="muted small">${esc(fmtTime(e.t.start))}${e.t.end?"–"+esc(fmtTime(e.t.end)):""}</div></td><td>${minTags(e.k)} <span class="muted small">#${e.i+1}${langNums(e.p.trainings)[e.i]?" · "+langNums(e.p.trainings)[e.i]:""}</span>${langTag(e.t)?` <span class="pill none">${esc(langTag(e.t))}</span>`:""}<div class="muted small">${esc(courseLabel(e.k,e.t))}</div></td><td>${esc(e.t.pic)}<div class="muted small">${esc([e.t.venue,e.t.venueDetail].filter(Boolean).join(" · "))}</div></td><td>${pill(code)}</td><td>${clashKeys.has(e.key)?`<span class="pill bad">Clash</span>`:(()=>{const L=life(e.t,code);return ["held","due","overdue","unfulfilled","request","cancelled"].includes(L.k)?lifePill(L):""})()}</td></tr>`}
+    body+=`<tr><td class="date" style="box-shadow:inset 4px 0 0 ${laneColor(e.k)}">${esc(fmtDate(e.t.date))}<div class="muted small">${esc(fmtTime(e.t.start))}${e.t.end?"–"+esc(fmtTime(e.t.end)):""}</div></td><td>${minTags(e.k)} <span class="muted small">#${e.i+1}${langNums(e.p.trainings)[e.i]?" · "+langNums(e.p.trainings)[e.i]:""}</span>${langTag(e.t)?` <span class="pill none">${esc(langTag(e.t))}</span>`:""}<div class="muted small">${esc(courseLabel(e.k,e.t))}</div></td><td>${esc(e.t.pic)}<div class="muted small">${esc([e.t.venue,e.t.venueDetail].filter(Boolean).join(" · "))}</div></td><td><button type="button" class="pillbtn" data-copen="${esc(e.id)}|${e.i}" title="${S.isAdmin?"Open to review and approve":"Open this plan"}">${pill(code)}</button></td><td>${clashKeys.has(e.key)?`<button type="button" class="pillbtn" data-clash="${esc(e.key)}" title="See the clash and fix it"><span class="pill bad">Clash ›</span></button>`:(()=>{const ao=entries.find(o=>o.key!==e.key&&o.t.date===e.t.date&&tOverlap(o.t,e.t)&&(clashOk(e.t)||clashOk(o.t)));return ao?`<span class="pill ok" title="${esc((clashOk(e.t)?e.t:ao.t).clashOk.reason||"")}">Clash accepted</span>`:""})()||(()=>{const L=life(e.t,code);return ["held","due","overdue","unfulfilled","request","cancelled"].includes(L.k)?lifePill(L):""})()}</td></tr>`}
   v.innerHTML=pageHead(`${y} Training Calendar`,`Every ministry's saved training dates on one timeline. Ministries can share a date. A clash is flagged only when two trainings overlap in time (7am–10pm) and either share people or have no attendee list yet; each clash comes with a proposed new time or date.`)+
   `<div class="card row spread"><div class="row calf"><label class="f" style="display:flex;align-items:center;gap:8px">Year<select id="cal-year" style="width:auto;margin:0">${S.cfg.years.map(x=>`<option ${x===y?"selected":""}>${x}</option>`).join("")}</select></label>
     <select id="cal-lead" aria-label="Filter by lead"><option value="">All leads</option>${orderedLeads().map(g=>`<option value="${g.key}" ${cf.lead===g.key?"selected":""}>${esc(g.name)}</option>`).join("")}</select>
@@ -1633,21 +1645,50 @@ function renderCalendar(){
   $("#cal-min").onchange=e=>{S.calF=Object.assign({},cf,{min:e.target.value});renderCalendar()};
   $("#cal-clear")?.addEventListener("click",()=>{S.calF={};renderCalendar()});
   v.querySelectorAll("[data-move]").forEach(b=>b.onclick=()=>{const [id,i,to,st,en]=b.dataset.move.split("|");applyMove(id,+i,to,b,st,en)});
+  v.querySelectorAll("[data-copen]").forEach(b=>b.onclick=()=>{const [id,i]=b.dataset.copen.split("|");openPlanOf(id,+i)});
+  v.querySelectorAll("[data-clash]").forEach(b=>b.onclick=()=>{const e=entries.find(x=>x.key===b.dataset.clash),g=e&&groups.find(g=>g.list.some(x=>x.key===e.key));if(e&&g)clashDialog(e,g.list.find(x=>x.key===e.key),canApply(e))});
+}
+function planKeyOf(id,i){const p=S.plans[id];if(!p)return null;if(isLegacy(id,p)){const t=p.trainings?.[i];return "mn"+legacyMin(t||{},p.ministry)}return p.ministry}
+function openPlanOf(id,i){const k=planKeyOf(id,i);if(!k)return;if(S.dirty&&!confirmLeave())return;S.key=k;loadForm();setView("form");scrollTo(0,0)}
+function popup(title,html){
+  const d=document.createElement("div");d.className="cm-back";d.innerHTML=`<div class="cm-box" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="row spread"><h3 style="margin:0">${esc(title)}</h3><button type="button" class="btn small ghost" data-x aria-label="Close">✕</button></div><div class="stack" style="gap:10px;margin-top:10px">${html}</div></div>`;
+  const close=()=>d.remove();d.addEventListener("click",e=>{if(e.target===d||e.target.closest("[data-x]"))close()});document.body.appendChild(d);return {el:d,close};
+}
+function clashDialog(e,full,can){
+  const why=(full.why||[]),onlyTime=why.every(w=>w.r.kind==="time"),t=e.t;
+  const list=why.map(w=>`<div class="note ${w.r.kind==="people"?"bad":"warn"} small"><b>${esc(minName(w.other.k))} #${w.other.i+1}</b> · ${esc(timeTxt(w.other.t))} · ${esc(courseLabel(w.other.k,w.other.t)||"")}<div>${w.r.kind==="people"?`Same people in both: <b>${esc(w.r.names.join(", "))}</b>. This is not allowed, so the date or time has to change.`:`The times overlap (${esc(fmtTime(t.start))}–${esc(fmtTime(t.end))} and ${esc(fmtTime(w.other.t.start))}–${esc(fmtTime(w.other.t.end))}).`}</div></div>`).join("");
+  const sug=full.slot?`<div class="small">Suggested free slot: <b>${full.slot.sameDay?`${esc(fmtTime(full.slot.start))}–${esc(fmtTime(full.slot.end))} the same day`:esc(slotTxt(full.slot))}</b></div>`:"";
+  const html=`<div class="small"><b>${esc(minName(e.k))} #${e.i+1}</b> · ${esc(fmtDate(t.date))} · ${esc(fmtTime(t.start))}–${esc(fmtTime(t.end))}<div class="muted">${esc(courseLabel(e.k,t)||"")}</div></div>${list}
+   ${can?`<div class="card" style="padding:12px"><b>Change the date or time</b>${sug}<div class="row" style="margin-top:6px"><input type="date" id="cx-d" value="${esc(full.slot?.date||t.date)}" style="width:auto"><input type="time" id="cx-s" value="${esc(full.slot?.start||t.start||"")}" style="width:auto"><span>to</span><input type="time" id="cx-e" value="${esc(full.slot?.end||t.end||"")}" style="width:auto"><button class="btn primary small" type="button" id="cx-move">Save new time</button></div></div>
+   ${onlyTime?`<div class="card" style="padding:12px"><b>Or keep this time and accept the clash</b><div class="small muted">For example, the two trainings involve different people. Leadership will see your reason.</div><textarea id="cx-why" placeholder="e.g. Different personnel: Events team vs worship musicians" style="margin-top:6px"></textarea><div style="margin-top:6px"><button class="btn small" type="button" id="cx-ok">Accept clash</button></div></div>`:""}`
+   :`<div class="small muted">Only ${esc(minName(e.k))}'s lead or leadership can change this training.</div>`}
+   <div><button class="btn small ghost" type="button" id="cx-open">Open the plan</button></div>`;
+  const m=popup("Training clash",html),$m=q=>m.el.querySelector(q);
+  $m("#cx-open").onclick=()=>{m.close();openPlanOf(e.id,e.i)};
+  $m("#cx-move")?.addEventListener("click",async ev=>{const d=$m("#cx-d").value,st=$m("#cx-s").value,en=$m("#cx-e").value;if(!d||!st||!en){toast("Pick a date, start and end time.");return}if(en<=st){toast("The end time must be after the start time.");return}await applyMove(e.id,e.i,d,ev.currentTarget,st,en);m.close()});
+  $m("#cx-ok")?.addEventListener("click",async ev=>{const why=$m("#cx-why").value.trim();if(!why){$m("#cx-why").classList.add("missing");toast("Add a short reason, e.g. different personnel.");return}
+    const p=S.plans[e.id];if(!p||!S.db)return;const btn=ev.currentTarget;btn.disabled=true;
+    try{const tr=clone(p.trainings);tr[e.i]=Object.assign({},tr[e.i],{clashOk:{reason:why,date:t.date,start:t.start||"",end:t.end||"",at:nowIso(),by:S.uid||null}});
+      await S.db.doc("plans/"+e.id).update({trainings:tr,updatedAt:nowIso(),log:withLog(p,logEntry("Clash accepted",why,[`Training #${e.i+1} · ${fmtDate(t.date)} ${timeTxt(t)} kept; overlaps ${why.length?(full.why||[]).map(w=>minName(w.other.k)+" #"+(w.other.i+1)).join(", "):""}`]))});
+      toast("Clash accepted. The reason is recorded on the plan.");m.close()}
+    catch(err){btn.disabled=false;toast(err?.code==="invalid_argument"?"You don't have permission to change this plan.":"Couldn't save. Try again.")}});
 }
 
 /* ================= Overview ================= */
-function progressOf(p,k){
-  const want=Number(p?.frequency)||MIN(k)?.freq||4, ts=(p?.trainings)||[], code=p?wf(p,S.reviews[docId(p.year,k)]):"none";
+function progressOf(p,k,cd){
+  const want=Number(p?.frequency)||QMIN(), ts=(p?.trainings)||[], code=cd||(p?wf(p,S.reviews[docId(p.year,k)]):"none");
   const map={held:"held",upcoming:"up",planned:"up",nodate:"up",notapproved:"up",due:"due",overdue:"due",unfulfilled:"unf",cancelled:"can",request:"def"};
   const segs=ts.map(t=>map[life(t,code).k]||"up");
   const order={held:0,def:1,due:2,unf:3,up:4,can:5}; segs.sort((a,b)=>order[a]-order[b]);
   while(segs.length<want) segs.push("none");
   return {segs,want,held:segs.filter(s=>s==="held").length,unf:segs.filter(s=>s==="unf").length,closed:ts.filter(t=>journeyOf(t).closed&&!journeyOf(t).cancelled).length};
 }
-function overviewRows(y){return orderedMinGroups().map(m=>{const id=docId(y,m.key),p=S.plans[id],r=S.reviews[id];return {m,id,p,r,code:wf(p,r),pr:progressOf(p,m.key),spread:p?spreadIssues(p):[]}})}
+function overviewRows(y){return orderedMinGroups().map(m=>{const id=docId(y,m.key);let p=S.plans[id],r=S.reviews[id],code=wf(p,r);
+  if(!p||isEmptyPlan(p)){const L=legacyFor(m,y);if(L&&L.ts.length){r=S.reviews[L.id];code=L.p.archived?"draft":wf(L.p,r);p=Object.assign({},L.p,{trainings:L.ts,frequency:Math.max(QMIN(),L.ts.length)})}}
+  return {m,id,p,r,code,pr:progressOf(p,m.key,code),spread:p?spreadIssues(p):[]}})}
 function renderOverview(){
   const v=$("#view-overview"), y=S.year, all=overviewRows(y), kpiRows=all.filter(x=>x.m.kpi), f=S.ovFilter||"all";
-  const inF=(k,x)=>k==="all"||(k==="none"&&x.code==="none")||(k==="draft"&&["draft","changes","reopened"].includes(x.code))||(k==="review"&&["review","edit_requested","pic_review","meeting"].includes(x.code))||(k==="approved"&&x.code==="approved");
+  const inF=(k,x)=>k==="all"||(k==="none"&&x.code==="none")||(k==="draft"&&["draft","changes","reopened"].includes(x.code))||(k==="review"&&["review","edit_requested","pic_review","accepted","meeting"].includes(x.code))||(k==="approved"&&x.code==="approved");
   const rows=all.filter(x=>inF(f,x));
   const sub=kpiRows.filter(x=>x.p?.firstSubmittedAt).length, appr=kpiRows.filter(x=>x.code==="approved").length;
   const sess=all.reduce((a,x)=>a+(x.p?.trainings?.length||0),0), held=all.reduce((a,x)=>a+x.pr.held,0), total=all.reduce((a,x)=>a+(x.p?planCost(x.p):0),0);
@@ -1661,7 +1702,7 @@ function renderOverview(){
     list+=`<div class="ov-row" data-open="${x.m.key}" tabindex="0" role="button" aria-label="Open ${esc(x.m.name)}">
       <span class="lang ${x.m.isLead||x.m.combined?"all":x.m.lang==="English"?"en":"zh"}">${esc(x.m.short||"")}</span>
       <div class="ov-name"><b>${esc(x.m.name)}${cntHtml(x.m)}</b>${x.m.isMin?`<span>${esc(x.m.leadName)}</span>`:x.m.isLead?minsHtml(x.m):`<span>${esc(x.p?.pic||x.m.pic||"PIC not set")}</span>`}</div>
-      <div class="ov-status">${pill(x.code)}${x.p?.firstSubmittedAt?`<span class="small">${late?"Late · ":""}${esc(fmtDate(x.p.firstSubmittedAt))}</span>`:""}</div>
+      <div class="ov-status">${!x.m.kpi&&x.code==="none"?`<span class="pill none">Not required yet</span>`:pill(x.code)}${x.p?.firstSubmittedAt?`<span class="small">${late?"Late · ":""}${esc(fmtDate(x.p.firstSubmittedAt))}</span>`:""}</div>
       <div class="ov-prog"><div class="track">${x.pr.segs.map(s=>`<span class="seg ${s==="none"?"":s}" title="${segName[s]}"></span>`).join("")}</div><span>${x.pr.held} of ${x.pr.want} held${x.pr.closed?` · ${x.pr.closed} closed`:""}${x.spread.length&&x.p?.trainings?.length?" · uneven spread":""}</span></div>
       <div class="ov-num">${x.p?.trainings?.length||0}/${x.pr.want}<span>planned</span></div>
       <div class="ov-num">${x.p?rm(planCost(x.p)):"—"}<span>est. cost</span></div>
@@ -1816,6 +1857,7 @@ function mergeCfg(doc){
   if((doc.v||1)<6){c.ministries=c.ministries.map(m=>m.key==="levites"&&m.name==="Levites (Worship)"?Object.assign({},m,{name:"Levites – Worship"}):m)}
   if((doc.v||1)<7){c.ministries=c.ministries.map(m=>m.key==="lighting"?Object.assign({},m,{name:m.name==="Lighting"?"Levites – Lighting":m.name,parent:""}):m)}
   if((doc.v||1)<8){if(c.dueMonth===12&&c.dueDay===15)c.dueDay=17;if(c.minPerLead==null)c.minPerLead=3;if(c.maxPerLead==null)c.maxPerLead=4}
+  if((doc.v||1)<9){c.leaders=[...new Set([...(c.leaders||[]),"Ps. Christopher Mun","Ps. Marianne Chow"])]}
   if((doc.v||1)<3){c.ministries=c.ministries.map(m=>["youth","ya"].includes(m.key)&&m.combined===undefined?Object.assign({},m,{combined:true}):m)}
   c.v=DEFAULTS.v;
   return c;
@@ -1985,7 +2027,7 @@ function renderReports(){
     const groups=orderedMinGroups(false).filter(g=>(!f.lead||g.leadKey===f.lead)&&(!f.min||g.key===f.min));
     body=groups.map(g=>{const rs=rows.filter(r=>r.g.key===g.key),code=minStatus(g,y).code,[bg,fg]=mColor(g.mkey);
       if(!rs.length&&(f.st||f.month))return "";
-      return `<div class="card rsec" style="border-left:5px solid ${fg}"><div class="rhead"><div><h3>${esc(g.name)}</h3><span class="small muted">${esc(g.leadName)}${g.kpi?"":" · not required yet"}</span></div><div class="row">${pill(code)}<span class="pill none">${rs.length} training${rs.length===1?"":"s"}</span></div></div>
+      return `<div class="card rsec" style="border-left:5px solid ${fg}"><div class="rhead"><div><h3>${esc(g.name)}</h3><span class="small muted">${esc(g.leadName)}${g.kpi?"":" · not required yet"}</span></div><div class="row">${!g.kpi&&code==="none"?`<span class="pill none">Not required yet</span>`:pill(code)}<span class="pill none">${rs.length} training${rs.length===1?"":"s"}</span></div></div>
         ${rs.length?`<div class="rcounts">${rCountPills(rs)}</div>${rTable(rs,["tr","when","st","att","cost"])}`:`<div class="small muted">No trainings planned yet.</div>`}</div>`}).join("");
   }
   if(type==="month"){
@@ -2034,7 +2076,7 @@ function reportPdf(y,type){
   const head=t=>{if(yy>doc.internal.pageSize.getHeight()-90){doc.addPage();yy=50}doc.setFont(PF,"bold");doc.setFontSize(11);doc.setTextColor(...BRAND);doc.text(pdfSafe(t),M,yy);yy+=8};
   const tbl=(h,b)=>{doc.autoTable({startY:yy,margin:{left:M,right:M},head:[h],body:b.map(r=>r.map(pdfSafe)),styles:ST,headStyles:HS,theme:"grid"});yy=doc.lastAutoTable.finalY+22};
   const tr=r=>`#${r.i+1}${r.ln?" "+r.ln:""} ${rCourse(r)}\n${rTeam(r)}`;
-  if(type==="ministry")orderedMinGroups(false).filter(g=>(!f.lead||g.leadKey===f.lead)&&(!f.min||g.key===f.min)).forEach(g=>{const rs=rows.filter(r=>r.g.key===g.key);if(!rs.length&&(f.st||f.month))return;head(`${g.name} · ${g.leadName} · ${WF[minStatus(g,y).code]?.[0]||""}`);if(rs.length)tbl(["Training","Date / Time","Status","Attended","Est. cost"],rs.map(r=>[tr(r),rWhen(r),r.L.label,rAtt(r),rm(tCost(r.t))]));else{doc.setFont(PF,"normal");doc.setFontSize(8.5);doc.setTextColor(...MUTE);doc.text("No trainings planned yet.",M,yy+10);yy+=28}});
+  if(type==="ministry")orderedMinGroups(false).filter(g=>(!f.lead||g.leadKey===f.lead)&&(!f.min||g.key===f.min)).forEach(g=>{const rs=rows.filter(r=>r.g.key===g.key);if(!rs.length&&(f.st||f.month))return;head(`${g.name} · ${g.leadName} · ${!g.kpi&&minStatus(g,y).code==="none"?"Not required yet":WF[minStatus(g,y).code]?.[0]||""}`);if(rs.length)tbl(["Training","Date / Time","Status","Attended","Est. cost"],rs.map(r=>[tr(r),rWhen(r),r.L.label,rAtt(r),rm(tCost(r.t))]));else{doc.setFont(PF,"normal");doc.setFontSize(8.5);doc.setTextColor(...MUTE);doc.text("No trainings planned yet.",M,yy+10);yy+=28}});
   if(type==="month"){for(let m=1;m<=12;m++){const mm=String(m).padStart(2,"0");if(f.month&&f.month!==mm)continue;const rs=rows.filter(r=>(r.t.date||"").slice(5,7)===mm).sort((a,b)=>(a.t.date+a.t.start).localeCompare(b.t.date+b.t.start));if(!rs.length)continue;head(`${new Date(y,m-1,1).toLocaleString("en-GB",{month:"long"})} ${y} (${rs.length})`);tbl(["Date / Time","Ministry","Training","Plan","Status","Attended"],rs.map(r=>[rWhen(r),r.g.name,tr(r),WF[r.code]?.[0]||"",r.L.label,rAtt(r)]))}}
   if(type==="status"){const st=RSTAT.filter(([k])=>rows.some(r=>r.sk===k)),ms=orderedMinGroups(false).filter(g=>rows.some(r=>r.g.key===g.key));head("Status summary");tbl(["Ministry",...st.map(([,l])=>l.replace(/ \(.*\)/,"")),"Total"],ms.map(g=>{const c=rCounts(rows.filter(r=>r.g.key===g.key));return [g.name,...st.map(([k])=>String(c[k]||"")),String(rows.filter(r=>r.g.key===g.key).length)]}).concat([["Total",...st.map(([k])=>String(rows.filter(r=>r.sk===k).length)),String(rows.length)]]));st.forEach(([k,l])=>{const rs=rows.filter(r=>r.sk===k);head(`${l} (${rs.length})`);tbl(["Date / Time","Ministry","Training","Plan","PIC / Venue"],rs.map(r=>[rWhen(r),r.g.name,tr(r),WF[r.code]?.[0]||"",[r.t.pic,r.t.venue].filter(Boolean).join(" · ")]))})}
   if(type==="plans"){const all=reportRows(y);tbl(["Ministry","Lead","Plan status","Submitted","Trainings","Held"],orderedMinGroups(false).filter(g=>(!f.lead||g.leadKey===f.lead)&&(!f.min||g.key===f.min)).map(g=>{const ms=minStatus(g,y),p=ms.p,rs=all.filter(r=>r.g.key===g.key);return [g.name,g.leadName,g.kpi||ms.code!=="none"?(WF[ms.code]?.[0]||""):"Not required yet",p?.firstSubmittedAt?fmtDate(p.firstSubmittedAt)+(p.firstSubmittedAt.slice(0,10)>dueFor(y,g.key)?" (late)":""):"-",String(rs.length),String(rs.filter(r=>r.sk==="held").length)]}))}
