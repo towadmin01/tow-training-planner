@@ -59,7 +59,10 @@ details.sec > summary .tt{font-weight:700;font-size:14px;color:var(--ink)}
 details.sec > summary .meta{margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
 details.sec > summary .sub{font-size:12px;color:var(--muted);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 details.sec .body{padding:14px;display:flex;flex-direction:column;gap:12px}
-details.tsec > summary{border-left:4px solid var(--brand)}
+details.tsec > summary{border-left:4px solid var(--brand);flex-wrap:wrap;row-gap:2px}
+.tsec > summary .tt{white-space:nowrap;display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tsec > summary .tdate{font-size:12px;font-weight:700;color:var(--brand);background:var(--soft-2);padding:2px 9px;border-radius:999px}
+.tsec > summary .sub{order:9;flex-basis:100%;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;display:block!important;padding-left:24px;line-height:1.4}
 details.lead-panel > summary{background:#FBF4DF;border-left:4px solid var(--gold)}
 .grid{display:grid;gap:10px 12px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
 .grid > *{min-width:0}
@@ -192,6 +195,12 @@ select:disabled{cursor:default;background-image:none;padding-right:9px}
 .usep{flex-basis:100%;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-top:4px}
 .uchip.other{border-style:dashed}
 .paper.slim{padding:6px 10px;background:transparent;border-style:dashed}.paper.slim .pt{flex:1;color:var(--muted)}
+.rtabs{display:flex;flex-wrap:wrap;gap:6px}
+.rsec{padding:14px 16px}.rhead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:8px}.rhead h3{margin:0;font-size:15px}
+.rcounts{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
+.rtable td{vertical-align:top}.rtable tr[data-ropen]{cursor:pointer}.rtable tr[data-ropen]:hover td{background:var(--soft)}
+.rtable td.num{text-align:center}.rtable td.neg{color:var(--red);font-weight:700}.rtable tr.tot td{font-weight:700;background:var(--soft);text-transform:none;letter-spacing:0;font-size:12.5px;color:var(--ink)}
+.rtool .calf select{max-width:170px}
 .mtags .mtag{display:inline-block!important;white-space:nowrap!important;overflow:visible!important}
 .mtag{font-size:10.5px;line-height:1.5;padding:0 7px;border-radius:999px;font-weight:500}
 .lcount{display:inline-block;min-width:15px;height:15px;line-height:15px;padding:0 4px;margin-left:3px;border-radius:999px;background:var(--brand);color:#fff;font-size:9.5px;font-weight:700;text-align:center;vertical-align:super}
@@ -330,6 +339,7 @@ label.ck input{width:auto;margin:0}
     <button id="tab-form" role="tab" aria-selected="true" data-view="form">Plan Form</button>
     <button id="tab-calendar" role="tab" aria-selected="false" data-view="calendar">Calendar</button>
     <button id="tab-overview" role="tab" aria-selected="false" data-view="overview">Overview</button>
+    <button id="tab-reports" role="tab" aria-selected="false" data-view="reports">Reports</button>
     <button id="tab-reminders" role="tab" aria-selected="false" data-view="reminders" hidden>Reminders</button>
     <button id="tab-settings" role="tab" aria-selected="false" data-view="settings" hidden>Settings</button>
   </nav>
@@ -340,6 +350,7 @@ label.ck input{width:auto;margin:0}
   <section id="view-form" class="stack"></section>
   <section id="view-calendar" class="stack" hidden></section>
   <section id="view-overview" class="stack" hidden></section>
+  <section id="view-reports" class="stack" hidden></section>
   <section id="view-reminders" class="stack" hidden></section>
   <section id="view-settings" class="stack" hidden></section>
 </main>
@@ -632,6 +643,7 @@ function sortByDate(arr){return arr.map((t,i)=>({t,i})).sort((a,b)=>(a.t.date||"
 function langOf(t){const L=new Set(unitParts(t.unit).map(k=>MIN(k)?.lang).map(l=>l==="English"?"EN":l==="Chinese"?"CN":"").filter(Boolean));return L.size===2?"EN+CN":[...L][0]||""}
 function langNums(ts){const c={},any=new Set((ts||[]).map(langOf).filter(Boolean));return (ts||[]).map(t=>{const l=langOf(t);if(!l||any.size<2)return "";c[l]=(c[l]||0)+1;return `${l} #${c[l]}`})}
 function sortForm(){if(!S.form)return false;const a=S.form.trainings,b=sortByDate(a);if(b.every((t,i)=>t===a[i]))return false;const op={};b.forEach((t,j)=>{const i=a.indexOf(t);if(S.open["t"+i])op["t"+j]=true});Object.keys(S.open).forEach(k=>{if(!/^t\d+$/.test(k))op[k]=S.open[k]});S.form.trainings=b;S.open=op;return true}
+const whenTxt=t=>t.date?`${fmtDate(t.date)}${t.start?` · ${fmtTime(t.start)}${t.end?"–"+fmtTime(t.end):""}`:""}`:"No date yet";
 const isBlankT=t=>!t.course&&!t.customTitle&&!t.date&&!String(t.covers||"").trim()&&!String(t.outcome||"").trim();
 const isEmptyPlan=p=>!!p&&!p.firstSubmittedAt&&(p.trainings||[]).every(isBlankT);
 /* until leadership moves an old combined lead plan, show its status for each ministry it covers */
@@ -867,7 +879,7 @@ function journeyHtml(t,i,code,L){
 }
 const waLink=(text,label)=>`<a class="btn small wa-btn" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">${esc(label)}</a>`;
 function reminderText(k,p,t,i,L){
-  const lead=(p&&p.pic)||MIN(k)?.pic||"", what=`${minName(t.unit||k)} Training #${i+1}${courseLabel(k,t)?` (${courseLabel(k,t).replace(/^\w+\d+ – /,"")})`:""}`;
+  const lead=(MIN(k)?.isMin&&MIN(k).pic)||(p&&p.pic)||MIN(k)?.pic||"", what=`${minName(t.unit||k)} Training #${i+1}${courseLabel(k,t)?` (${courseLabel(k,t).replace(/^\w+\d+ – /,"")})`:""}`;
   if(L.k==="upcoming") return `Hi ${lead},\n\nReminder: *${what}* is on *${t.date?DOWL[pd(t.date).getDay()]+", "+fmtLong(t.date):""}*${t.start?`, ${fmtTime(t.start)}${t.end?"-"+fmtTime(t.end):""}`:""}${t.venue?` at ${[t.venue,t.venueDetail].filter(Boolean).join(" - ")}`:""}.\n\nPlease make sure the venue is booked, the trainer is confirmed and the team has been invited.\n\nThank you!`;
   if(L.k==="due") return `Hi ${lead},\n\n*${what}* was planned for ${fmtLong(t.date)}. Please mark it done and send the short post-training report in the Ministry Training Planner within ${REPORT_DAYS} days.\n\nThank you!`;
   if(L.k==="overdue") return `Hi ${lead},\n\nThe report for *${what}* (planned ${fmtLong(t.date)}) is now ${L.past} days overdue. Please submit it in the Ministry Training Planner by ${fmtLong(L.deadline)}. If the training did not happen, please request a new date or an extension.\n\nThank you!`;
@@ -1001,7 +1013,7 @@ function inviteText(k,t,i){
   return fillTemplate(S.cfg.waInvite||DEFAULTS.waInvite,{ministry:minName(t.unit||k)+(langTag(t)?` (${langTag(t)})`:""),n:i+1,course:courseLabel(k,t).replace(/^\w+\d+ – /,""),day:t.date?DOWL[pd(t.date).getDay()]:"",date:t.date?fmtLong(t.date):"",start:fmtTime(t.start),end:fmtTime(t.end),venue,trainer:t.trainerType==="External"?(t.trainer||"External trainer"):(t.trainer||t.pic||""),covers:t.covers,outcome:t.outcome,extras,rsvp:rs,pic:t.pic});
 }
 function picNoticeText(k,y,code,r){
-  const p=S.plans[docId(y,k)]||{}, who=p.pic||MIN(k)?.pic||"";
+  const p=S.plans[docId(y,k)]||{}, who=(MIN(k)?.isMin&&MIN(k).pic)||p.pic||MIN(k)?.pic||"";
   const next={approved:"view the approved plan and send the invites to your team",changes:"update the plan and submit it again",reopened:"make your edits and submit it again",pic_review:"review the changes, then accept them or request a discussion",meeting:"arrange a meeting with leadership to discuss the plan"}[code]||"view the plan";
   return [`Hi ${who},`,"",`${Object.values(S.plans[docId(y,k)]?.lowReq||{}).filter(r=>r.ask&&r.status&&r.status!=="pending").map(r=>`Fewer trainings for ${r.name}: ${r.status==="approved"?"approved":"not approved, please add more"}${r.note?` (${r.note})`:""}.\n`).join("")}Leadership has reviewed ${MIN(k)?.isMin?`your ${y} ${MIN(k).name} training plan`:MIN(k)?.isLead?`your ${y} ministry training plan`:`the ${y} ${minName(k)} training plan`}.`,`Status: *${WF[code][0]}*`,r?.comment?`Comment: ${r.comment}`:"","",`Please open the Ministry Training Planner to ${next}.`,"Thank you!"].filter((l,i,a)=>l!==""||a[i-1]!=="").join("\n");
 }
@@ -1048,7 +1060,7 @@ function renderForm(){
     <div class="row"><button class="btn icon" type="button" id="btn-blankpdf" title="Download printable form (PDF)" aria-label="Download printable form (PDF)">${ICON.print}</button>
     ${S.key&&S.plans[curId()]?`<button class="btn icon" type="button" id="btn-planpdf" title="Download this plan (PDF)" aria-label="Download this plan (PDF)">${ICON.pdf}</button>`:""}</div></div>`;
   const LG=leadOfKey(S.key), tabs=LG?minGroupsOfLead(LG.key):[];
-  const tabHtml=tabs.length?`<div class="mintabs" role="tablist" aria-label="Your ministries">${tabs.map(g=>{const ms=minStatus(g,S.year),c=ms.code,[bg,fg]=mColor(g.mkey),n=ms.n;return `<button type="button" role="tab" class="mintab ${g.key===S.key?"on":""}" aria-selected="${g.key===S.key}" data-mtab="${g.key}" style="--mbg:${bg};--mfg:${fg}"><span class="mt-name">${esc(g.name)}</span><span class="mt-meta">${n} training${n===1?"":"s"} · ${esc(WF[c]?.[0]||"Not started")}</span></button>`}).join("")}</div>`:"";
+  const tabHtml=tabs.length?`<div class="mintabs" role="tablist" aria-label="Your ministries">${tabs.map(g=>{const ms=minStatus(g,S.year),c=ms.code,[bg,fg]=mColor(g.mkey),n=ms.n;return `<button type="button" role="tab" class="mintab ${g.key===S.key?"on":""}" aria-selected="${g.key===S.key}" data-mtab="${g.key}" style="--mbg:${bg};--mfg:${fg}"><span class="mt-name">${esc(g.name)}</span><span class="mt-meta">${n} training${n===1?"":"s"} · ${esc(!g.kpi&&c==="none"?"Not required yet":WF[c]?.[0]||"Not started")}</span></button>`}).join("")}</div>`:"";
   html+=sec("pick","Step 1","Ministry Lead & Year","",LG?`<span class="small muted">${esc(LG.name)} · ${S.year}</span>`:"",pickBody+tabHtml);
   if(S.isAdmin&&Object.entries(S.plans).some(([id,p])=>isLegacy(id,p)))html+=`<div class="note warn row spread"><span><b>Old combined plans found.</b> Some leads saved one plan for all their ministries. Move them into separate ministry plans so each can be submitted and approved on its own. Status and approvals are kept.</span><button class="btn small" type="button" id="btn-migrate">Move to ministry plans</button></div>`;
   if(!S.key||!MIN(S.key)){v.innerHTML=html+`<div class="card empty">Choose your name above to open your ministry plans.</div>`;bindForm();$("#savebar").hidden=true;return}
@@ -1059,8 +1071,8 @@ function renderForm(){
   const want=Number(f.frequency)||0;
   const pBody=m.isLead?`<div class="grid">
       <div class="span-all qbar" id="quota"></div>
-      <label class="f">Ministry lead<span class="req">*</span><input id="p-pic" data-p="pic" value="${esc(f.pic)}" list="staff-list" ${ro}></label>
-      <label class="f">Co-PICs / helpers<input id="p-copics" data-p="coPics" value="${esc(f.coPics)}" placeholder="e.g. team PICs who help coordinate" ${ro}></label>
+      ${m.isMin?`<label class="f">Ministry lead<input id="p-pic" value="${esc(m.pic||"Not set")}" disabled title="Change the lead in Settings › Ministries"></label>`:`<label class="f">Ministry lead<span class="req">*</span><input id="p-pic" data-p="pic" value="${esc(f.pic)}" list="staff-list" ${ro}></label>`}
+      <label class="f">Co-PICs / helpers<input id="p-copics" data-p="coPics" value="${esc(f.coPics)}" placeholder="e.g. Ps. Jocelyn Yoong, team PICs who help coordinate" ${ro}></label>
       ${f.fromLegacy?`<div class="span-all note info small">${legacyFor(m,S.year)?.p.firstSubmittedAt?"These trainings come from your earlier combined plan, which is already submitted. Leadership will move it into separate ministry plans; nothing to do for now.":"These trainings were copied from your earlier combined plan. Check them, then save or submit this ministry."}</div>`:""}
       <div class="span-all lowgrid" id="lowreq" hidden>${m.ministries.filter(x=>x.kpi!==false).map(x=>{const r=(f.lowReq||{})[x.key]||{},[bg,fg]=mColor(x.key);return `<div class="lowreq" data-lrbox="${x.key}" style="border-left-color:${fg}" hidden>
         <div class="lowhead"><span class="mtag" style="background:${bg};color:${fg}">${esc(x.name)}</span><span class="small muted">below ${QMIN()} trainings</span></div>
@@ -1183,8 +1195,8 @@ function trainingSec(t,i,ro,code){
     </div></fieldset>
     ${code==="approved"&&t.date?waBox(id("wa"),inviteText(k,t,i),"WhatsApp invite for participants"):""}
     ${lifePanel(t,i,code,L)}`;
-  const sub=[langNums(S.form?.trainings)[i]||"",t.unit?minName(t.unit):"",courseLabel(k,t),t.date?fmtDate(t.date):""].filter(Boolean).join(" · ");
-  return sec("t"+i,"",`Training #${i+1}`,`<span id="${id("sub")}">${esc(sub)}</span>`,meta,body,"tsec");
+  const sub=[langNums(S.form?.trainings)[i]||"",t.unit?minName(t.unit):"",courseLabel(k,t)].filter(Boolean).join(" · ");
+  return sec("t"+i,"",`Training #${i+1} <span class="tdate" id="${id("when")}">${esc(whenTxt(t))}</span>`,`<span id="${id("sub")}">${esc(sub)}</span>`,meta,body,"tsec");
 }
 function historyBlock(saved){
   const log=(saved?.log)||[]; if(!log.length) return "";
@@ -1223,8 +1235,8 @@ function pickerList(q){
   const list=orderedLeads().filter(g=>!q||g.name.toLowerCase().includes(q)||minsLine(g).toLowerCase().includes(q)||g.units.some(u=>(u.pic||"").toLowerCase().includes(q)));
   if(!list.length) return `<div class="small muted" style="padding:10px">No one matches "${esc(q)}".</div>`;
   const curL=leadOfKey(S.key)?.key;
-  return list.map(g=>{const gs=minGroupsOfLead(g.key),sub=gs.filter(x=>minStatus(x,S.year).submitted).length,code=gs.length&&sub===gs.length?"review":sub?"draft":"none";
-    return `<div class="msel-opt" style="margin-left:0" role="option" id="opt-${g.key}" data-k="${g.key}" aria-selected="${g.key===curL}"><span class="lang all">${esc(g.short)}</span><span class="opt-main"><span class="nm">${esc(g.name)}${cntHtml(g)}</span>${minsHtml(g)}</span><span class="pill ${sub===gs.length&&gs.length?"ok":sub?"draft":"none"}">${!sub?"Not submitted":sub===gs.length?(gs.length>1?"All submitted":"Submitted"):`${sub} of ${gs.length} ministries submitted`}</span></div>`}).join("");
+  return list.map(g=>{const gsAll=minGroupsOfLead(g.key),gs=gsAll.filter(x=>x.kpi),sub=gs.filter(x=>minStatus(x,S.year).submitted).length,code=gs.length&&sub===gs.length?"review":sub?"draft":"none";
+    return `<div class="msel-opt" style="margin-left:0" role="option" id="opt-${g.key}" data-k="${g.key}" aria-selected="${g.key===curL}"><span class="lang all">${esc(g.short)}</span><span class="opt-main"><span class="nm">${esc(g.name)}${cntHtml(g)}</span>${minsHtml(g)}</span><span class="pill ${!gs.length?"none":sub===gs.length?"ok":sub?"draft":"none"}">${!gs.length?"Not required yet":!sub?"Not submitted":sub===gs.length?(gs.length>1?"All submitted":"Submitted"):`${sub} of ${gs.length} ministries submitted`}</span></div>`}).join("");
 }
 function bindPicker(onPick){
   const btn=$("#msel-btn"),pop=$("#msel-pop"),q=$("#msel-q"),list=$("#msel-list"); if(!btn) return;
@@ -1341,7 +1353,7 @@ function markDirty(){S.dirty=true;renderActions()}
 function refreshDerived(only){
   const f=S.form; if(!f) return;
   const paint=i=>{const t=f.trainings[i];const tot=$(`#t${i}-total`);if(tot)tot.textContent=rm(tCost(t));
-    const sub=$(`#t${i}-sub`);if(sub)sub.textContent=[langNums(S.form.trainings)[i]||"",t.unit?minName(t.unit):"",courseLabel(S.key,t),t.date?fmtDate(t.date):""].filter(Boolean).join(" · ");
+    const sub=$(`#t${i}-sub`);if(sub)sub.textContent=[langNums(S.form.trainings)[i]||"",t.unit?minName(t.unit):"",courseLabel(S.key,t)].filter(Boolean).join(" · ");const wh=$(`#t${i}-when`);if(wh)wh.textContent=whenTxt(t);
     const ctw=$(`#t${i}-ctw`);if(ctw)ctw.hidden=t.course!=="custom";
     const box=$(`#t${i}-chk`);if(box){const cs=checksFor(S.key,t,S.year,i,f);box.innerHTML=cs.length?cs.map(([l,m])=>`<div class="note ${l}">${esc(m)}</div>`).join(""):(t.date?`<div class="note ok">No clashes found for ${esc(fmtDate(t.date))}.</div>`:"")}};
   f.trainings.forEach((_,i)=>paint(i));
@@ -1409,7 +1421,7 @@ async function save(submit){
     if((clashes||miss.length)&&Date.now()-submitAck>8000){submitAck=Date.now();toast(`${clashes?clashes+" date clash(es)":""}${clashes&&miss.length?" and ":""}${miss.length?"no training in "+miss.join(", "):""}. Click Submit again to submit anyway.`);return}
   }
   const prev=S.plans[curId()]||null, now=nowIso(), body=clone(S.form);
-  body.trainings.forEach(t=>{if(t.unit)t.unitName=minName(t.unit)});if(body.leadPlan){body.frequency=body.trainings.length;const g=MIN(S.key);if(g&&body.lowReq){const lr={};quotaRows(g,body.trainings).forEach(r=>{const x=body.lowReq[r.m.key];if(x?.ask&&r.need&&r.n<QMIN())lr[r.m.key]=Object.assign({},x,{n:r.n,name:r.m.name,status:x.status||"pending"})});body.lowReq=lr}}
+  body.trainings.forEach(t=>{if(t.unit)t.unitName=minName(t.unit)});if(MIN(S.key)?.isMin)body.pic=MIN(S.key).pic||body.pic;if(body.leadPlan){body.frequency=body.trainings.length;const g=MIN(S.key);if(g&&body.lowReq){const lr={};quotaRows(g,body.trainings).forEach(r=>{const x=body.lowReq[r.m.key];if(x?.ask&&r.need&&r.n<QMIN())lr[r.m.key]=Object.assign({},x,{n:r.n,name:r.m.name,status:x.status||"pending"})});body.lowReq=lr}}
   Object.assign(body,{ministry:S.key,year:S.year,updatedAt:now,updatedBy:S.uid||null,status:submit?"submitted":"draft"});
   if(submit){body.submittedAt=now;body.submittedBy=S.uid||null;body.firstSubmittedAt=prev?.firstSubmittedAt||now}
   {const changes=prev?diffPlan(prev,body,S.key):[];
@@ -1936,19 +1948,120 @@ function calendarPdf(y){
   pdfFooters(doc,"TOW Ministry Training Planner");return doc;
 }
 
+
+/* ================= Reports: by ministry, by month, by status, plan submissions ================= */
+const RSTAT=[["upcoming","Upcoming (next 14 days)"],["planned","Planned"],["request","Change requested"],["due","Report due"],["overdue","Overdue report"],["held","Held"],["unfulfilled","Unfulfilled"],["cancelled","Cancelled"],["notapproved","Date passed · not approved"],["nodate","No date yet"]];
+const rStatName=k=>(RSTAT.find(x=>x[0]===k)||[k,k])[1];
+function reportRows(y){
+  const out=[];
+  orderedMinGroups(false).forEach(g=>{
+    const id=docId(y,g.key),own=S.plans[id];let p=own&&!own.archived?own:null,ts=p?.trainings||[],code=wf(p,S.reviews[id]);
+    if(!p||isEmptyPlan(p)){const L=legacyFor(g,y);if(L&&L.ts.length){p=L.p;ts=L.ts;code=L.p.archived?"draft":wf(L.p,S.reviews[L.id])}}
+    const ln=langNums(ts);
+    ts.forEach((t,i)=>{const L=life(t,code);out.push({g,p,code,t,i,ln:ln[i]||"",L,sk:L.k==="upcoming"?"upcoming":L.k})});
+  });
+  return out;
+}
+function reportFilter(rows){const f=S.rpF||{};return rows.filter(r=>(!f.lead||r.g.leadKey===f.lead)&&(!f.min||r.g.key===f.min)&&(!f.st||r.sk===f.st)&&(!f.month||(r.t.date||"").slice(5,7)===f.month))}
+const rTeam=r=>r.t.unit?minName(r.t.unit):"Team not set";
+const rCourse=r=>courseLabel(r.g.key,r.t)||"Course not set";
+const rWhen=r=>r.t.date?`${fmtDate(r.t.date)}${r.t.start?" · "+fmtTime(r.t.start)+(r.t.end?"–"+fmtTime(r.t.end):""):""}`:"No date";
+const rAtt=r=>r.t.delivery?.status==="Held"?(r.t.delivery.attendance!==""&&r.t.delivery.attendance!=null?String(r.t.delivery.attendance):"–"):"";
+function rTable(rows,cols){
+  const C={when:["Date / Time",r=>`<b>${esc(rWhen(r))}</b>`],min:["Ministry",r=>`${minTags(r.t.unit||r.g.mkey)}<div class="small muted">${esc(r.g.leadName)}</div>`],
+    tr:["Training",r=>`<b>#${r.i+1}</b>${r.ln?` <span class="muted small">${esc(r.ln)}</span>`:""}<div>${esc(rCourse(r))}</div><div class="small muted">${esc(rTeam(r))}</div>`],
+    plan:["Plan",r=>pill(r.code)],st:["Training status",r=>lifePill(r.L)],att:["Attended",r=>esc(rAtt(r))],cost:["Est. cost",r=>esc(rm(tCost(r.t)))],
+    venue:["PIC / Venue",r=>`${esc(r.t.pic||"")}<div class="small muted">${esc([r.t.venue,r.t.venueDetail].filter(Boolean).join(" · "))}</div>`]};
+  return `<div class="tablewrap"><table class="rtable"><thead><tr>${cols.map(c=>`<th>${C[c][0]}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr data-ropen="${r.g.key}">${cols.map(c=>`<td>${C[c][1](r)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
+function rCounts(rows){const c={};rows.forEach(r=>c[r.sk]=(c[r.sk]||0)+1);return c}
+function rCountPills(rows){const c=rCounts(rows);return RSTAT.filter(([k])=>c[k]).map(([k,l])=>`<span class="pill ${k==="held"?"ok":["overdue","unfulfilled"].includes(k)?"bad":["due","request","notapproved"].includes(k)?"draft":k==="upcoming"?"sub":"none"}">${esc(l.replace(/ \(.*\)/,""))} ${c[k]}</span>`).join(" ")}
+function renderReports(){
+  const v=$("#view-reports"),y=S.year,f=S.rpF||(S.rpF={}),type=S.rpType||"ministry",all=reportRows(y),rows=reportFilter(all);
+  const tabs=[["ministry","By ministry"],["month","By month"],["status","By status"],["plans","Plan submissions"]];
+  const MONTHS=["01","02","03","04","05","06","07","08","09","10","11","12"];
+  let body="";
+  if(type==="ministry"){
+    const groups=orderedMinGroups(false).filter(g=>(!f.lead||g.leadKey===f.lead)&&(!f.min||g.key===f.min));
+    body=groups.map(g=>{const rs=rows.filter(r=>r.g.key===g.key),code=minStatus(g,y).code,[bg,fg]=mColor(g.mkey);
+      if(!rs.length&&(f.st||f.month))return "";
+      return `<div class="card rsec" style="border-left:5px solid ${fg}"><div class="rhead"><div><h3>${esc(g.name)}</h3><span class="small muted">${esc(g.leadName)}${g.kpi?"":" · not required yet"}</span></div><div class="row">${pill(code)}<span class="pill none">${rs.length} training${rs.length===1?"":"s"}</span></div></div>
+        ${rs.length?`<div class="rcounts">${rCountPills(rs)}</div>${rTable(rs,["tr","when","st","att","cost"])}`:`<div class="small muted">No trainings planned yet.</div>`}</div>`}).join("");
+  }
+  if(type==="month"){
+    body=MONTHS.filter(m=>!f.month||m===f.month).map(m=>{const rs=rows.filter(r=>(r.t.date||"").slice(5,7)===m).sort((a,b)=>(a.t.date+a.t.start).localeCompare(b.t.date+b.t.start));
+      const name=new Date(y,+m-1,1).toLocaleString("en-GB",{month:"long"});
+      return `<div class="card rsec"><div class="rhead"><h3>${name} ${y}</h3><span class="pill none">${rs.length} training${rs.length===1?"":"s"}</span></div>${rs.length?`<div class="rcounts">${rCountPills(rs)}</div>${rTable(rs,["when","min","tr","plan","st","att"])}`:`<div class="small muted">No trainings.</div>`}</div>`}).join("");
+    const nd=rows.filter(r=>!r.t.date);if(nd.length&&!f.month)body+=`<div class="card rsec"><div class="rhead"><h3>No date yet</h3><span class="pill none">${nd.length}</span></div>${rTable(nd,["min","tr","plan","st"])}</div>`;
+  }
+  if(type==="status"){
+    const ms=orderedMinGroups(false).filter(g=>rows.some(r=>r.g.key===g.key)),st=RSTAT.filter(([k])=>rows.some(r=>r.sk===k));
+    body=`<div class="card rsec"><div class="rhead"><h3>Status summary</h3></div><div class="tablewrap"><table class="rtable matrix"><thead><tr><th>Ministry</th>${st.map(([,l])=>`<th>${esc(l.replace(/ \(.*\)/,""))}</th>`).join("")}<th>Total</th></tr></thead><tbody>${ms.map(g=>{const rs=rows.filter(r=>r.g.key===g.key),c=rCounts(rs);const [bg,fg]=mColor(g.mkey);return `<tr><td style="white-space:nowrap"><span class="mtag mt-lg" style="background:${bg};color:${fg}">${esc(g.name)}</span></td>${st.map(([k])=>`<td class="num ${c[k]&&["overdue","unfulfilled"].includes(k)?"neg":""}">${c[k]||""}</td>`).join("")}<td class="num"><b>${rs.length}</b></td></tr>`}).join("")}<tr class="tot"><td>Total</td>${st.map(([k])=>`<td class="num">${rows.filter(r=>r.sk===k).length}</td>`).join("")}<td class="num">${rows.length}</td></tr></tbody></table></div></div>`
+      +st.map(([k,l])=>{const rs=rows.filter(r=>r.sk===k).sort((a,b)=>(a.t.date||"9").localeCompare(b.t.date||"9"));return `<div class="card rsec"><div class="rhead"><h3>${esc(l)}</h3><span class="pill none">${rs.length}</span></div>${rTable(rs,["when","min","tr","plan","venue"])}</div>`}).join("");
+  }
+  if(type==="plans"){
+    const groups=orderedMinGroups(false).filter(g=>(!f.lead||g.leadKey===f.lead)&&(!f.min||g.key===f.min));
+    body=`<div class="card rsec"><div class="tablewrap"><table class="rtable"><thead><tr><th>Ministry</th><th>Lead</th><th>Plan status</th><th>Submitted</th><th>Trainings</th><th>Held</th><th>Fewer requested</th></tr></thead><tbody>${groups.map(g=>{const ms=minStatus(g,y),p=ms.p,rs=all.filter(r=>r.g.key===g.key),late=p?.firstSubmittedAt&&p.firstSubmittedAt.slice(0,10)>dueFor(y,g.key),lr=Object.values(p?.lowReq||{}).find(r=>r.ask);
+      return `<tr data-ropen="${g.key}"><td style="white-space:nowrap"><span class="mtag mt-lg" style="background:${mColor(g.mkey)[0]};color:${mColor(g.mkey)[1]}">${esc(g.name)}</span></td><td>${esc(g.leadName)}</td><td>${g.kpi||ms.code!=="none"?pill(ms.code):`<span class="pill none">Not required yet</span>`}</td><td>${p?.firstSubmittedAt?`${esc(fmtDate(p.firstSubmittedAt))}${late?` <span class="pill bad">Late</span>`:""}`:"–"}</td><td class="num">${rs.length}</td><td class="num">${rs.filter(r=>r.sk==="held").length}</td><td>${lr?`${esc(lr.status==="approved"?"Approved":lr.status==="declined"?"Declined":"Waiting")} · ${esc(lr.reason||"")}`:""}</td></tr>`}).join("")}</tbody></table></div></div>`;
+  }
+  const c=rCounts(rows);
+  v.innerHTML=pageHead("Reports","Training reports for the year, by ministry, month or status. Use the filters to narrow down, then download as PDF or CSV.")+
+  `<div class="card toolbar rtool"><div class="row calf"><label class="f" style="display:flex;align-items:center;gap:8px">Year<select id="rp-year" style="width:auto;margin:0">${S.cfg.years.map(x=>`<option ${x===y?"selected":""}>${x}</option>`).join("")}</select></label>
+    <select id="rp-lead" aria-label="Filter by lead"><option value="">All leads</option>${orderedLeads(false).map(g=>`<option value="${g.key}" ${f.lead===g.key?"selected":""}>${esc(g.name)}</option>`).join("")}</select>
+    <select id="rp-min" aria-label="Filter by ministry"><option value="">All ministries</option>${orderedMinGroups(false).filter(g=>!f.lead||g.leadKey===f.lead).map(g=>`<option value="${g.key}" ${f.min===g.key?"selected":""}>${esc(g.name)}</option>`).join("")}</select>
+    <select id="rp-month" aria-label="Filter by month"><option value="">All months</option>${MONTHS.map(m=>`<option value="${m}" ${f.month===m?"selected":""}>${new Date(2000,+m-1,1).toLocaleString("en-GB",{month:"long"})}</option>`).join("")}</select>
+    <select id="rp-st" aria-label="Filter by training status"><option value="">All statuses</option>${RSTAT.map(([k,l])=>`<option value="${k}" ${f.st===k?"selected":""}>${esc(l)}</option>`).join("")}</select>
+    ${f.lead||f.min||f.st||f.month?`<button class="btn small ghost" type="button" id="rp-clear">Clear</button>`:""}</div>
+    <div class="row"><button class="btn small" type="button" id="rp-pdf">${ICON.pdf} PDF</button><button class="btn small" type="button" id="rp-csv">${ICON.csv} CSV</button></div></div>
+  <div class="rtabs" role="tablist">${tabs.map(([k,l])=>`<button type="button" role="tab" class="fchip ${type===k?"on":""}" aria-selected="${type===k}" data-rtype="${k}">${l}</button>`).join("")}</div>
+  <div class="kpi"><div><span>Trainings</span><b>${rows.length}</b></div><div><span>Held</span><b>${c.held||0}</b></div><div><span>Upcoming</span><b>${c.upcoming||0}</b></div><div><span>Report due / overdue</span><b style="color:${(c.due||0)+(c.overdue||0)?"var(--red)":"inherit"}">${(c.due||0)+(c.overdue||0)}</b></div><div><span>Unfulfilled</span><b style="color:${c.unfulfilled?"var(--red)":"inherit"}">${c.unfulfilled||0}</b></div></div>
+  ${body||`<div class="card empty">Nothing matches these filters.</div>`}`;
+  const set=(k,val)=>{S.rpF=Object.assign({},S.rpF,{[k]:val});if(k==="lead")S.rpF.min="";renderReports()};
+  $("#rp-year").onchange=e=>{if(S.dirty&&!confirmLeave())return e.target.value=S.year;S.year=+e.target.value;loadForm();renderAll()};
+  ["lead","min","month","st"].forEach(k=>{$("#rp-"+k).onchange=e=>set(k,e.target.value)});
+  $("#rp-clear")?.addEventListener("click",()=>{S.rpF={};renderReports()});
+  v.querySelectorAll("[data-rtype]").forEach(b=>b.onclick=()=>{S.rpType=b.dataset.rtype;renderReports()});
+  v.querySelectorAll("[data-ropen]").forEach(r=>r.onclick=()=>{if(S.dirty&&!confirmLeave())return;S.key=r.dataset.ropen;loadForm();setView("form")});
+  $("#rp-pdf").onclick=e=>pdfOut(()=>reportPdf(y,type),`TOW-Training-Report-${tabs.find(t=>t[0]===type)[1].replace(/ /g,"-")}-${y}`,e.currentTarget);
+  $("#rp-csv").onclick=()=>reportCsv(y);
+}
+function reportPdf(y,type){
+  const doc=pdfDoc(),M=40,f=S.rpF||{},rows=reportFilter(reportRows(y)),W=doc.internal.pageSize.getWidth();
+  const names={ministry:"by Ministry",month:"by Month",status:"by Status",plans:"Plan Submissions"};
+  const fl=[f.lead&&allLeads().find(l=>l.key===f.lead)?.name,f.min&&MIN(f.min)?.name,f.month&&new Date(2000,+f.month-1,1).toLocaleString("en-GB",{month:"long"}),f.st&&rStatName(f.st)].filter(Boolean).join(" · ");
+  let yy=pdfHeader(doc,`${y} Training Report ${names[type]}`,`Generated ${fmtStamp(nowIso())}${fl?" · "+fl:""}`,[`${rows.length} trainings`]);
+  const ST={font:PF,fontSize:8,cellPadding:4,textColor:INKC,lineColor:LINEC,lineWidth:.4},HS={font:PF,fontStyle:"bold",fillColor:SOFTC,textColor:MUTE,fontSize:7.5};
+  const head=t=>{if(yy>doc.internal.pageSize.getHeight()-90){doc.addPage();yy=50}doc.setFont(PF,"bold");doc.setFontSize(11);doc.setTextColor(...BRAND);doc.text(pdfSafe(t),M,yy);yy+=8};
+  const tbl=(h,b)=>{doc.autoTable({startY:yy,margin:{left:M,right:M},head:[h],body:b.map(r=>r.map(pdfSafe)),styles:ST,headStyles:HS,theme:"grid"});yy=doc.lastAutoTable.finalY+22};
+  const tr=r=>`#${r.i+1}${r.ln?" "+r.ln:""} ${rCourse(r)}\n${rTeam(r)}`;
+  if(type==="ministry")orderedMinGroups(false).filter(g=>(!f.lead||g.leadKey===f.lead)&&(!f.min||g.key===f.min)).forEach(g=>{const rs=rows.filter(r=>r.g.key===g.key);if(!rs.length&&(f.st||f.month))return;head(`${g.name} · ${g.leadName} · ${WF[minStatus(g,y).code]?.[0]||""}`);if(rs.length)tbl(["Training","Date / Time","Status","Attended","Est. cost"],rs.map(r=>[tr(r),rWhen(r),r.L.label,rAtt(r),rm(tCost(r.t))]));else{doc.setFont(PF,"normal");doc.setFontSize(8.5);doc.setTextColor(...MUTE);doc.text("No trainings planned yet.",M,yy+10);yy+=28}});
+  if(type==="month"){for(let m=1;m<=12;m++){const mm=String(m).padStart(2,"0");if(f.month&&f.month!==mm)continue;const rs=rows.filter(r=>(r.t.date||"").slice(5,7)===mm).sort((a,b)=>(a.t.date+a.t.start).localeCompare(b.t.date+b.t.start));if(!rs.length)continue;head(`${new Date(y,m-1,1).toLocaleString("en-GB",{month:"long"})} ${y} (${rs.length})`);tbl(["Date / Time","Ministry","Training","Plan","Status","Attended"],rs.map(r=>[rWhen(r),r.g.name,tr(r),WF[r.code]?.[0]||"",r.L.label,rAtt(r)]))}}
+  if(type==="status"){const st=RSTAT.filter(([k])=>rows.some(r=>r.sk===k)),ms=orderedMinGroups(false).filter(g=>rows.some(r=>r.g.key===g.key));head("Status summary");tbl(["Ministry",...st.map(([,l])=>l.replace(/ \(.*\)/,"")),"Total"],ms.map(g=>{const c=rCounts(rows.filter(r=>r.g.key===g.key));return [g.name,...st.map(([k])=>String(c[k]||"")),String(rows.filter(r=>r.g.key===g.key).length)]}).concat([["Total",...st.map(([k])=>String(rows.filter(r=>r.sk===k).length)),String(rows.length)]]));st.forEach(([k,l])=>{const rs=rows.filter(r=>r.sk===k);head(`${l} (${rs.length})`);tbl(["Date / Time","Ministry","Training","Plan","PIC / Venue"],rs.map(r=>[rWhen(r),r.g.name,tr(r),WF[r.code]?.[0]||"",[r.t.pic,r.t.venue].filter(Boolean).join(" · ")]))})}
+  if(type==="plans"){const all=reportRows(y);tbl(["Ministry","Lead","Plan status","Submitted","Trainings","Held"],orderedMinGroups(false).filter(g=>(!f.lead||g.leadKey===f.lead)&&(!f.min||g.key===f.min)).map(g=>{const ms=minStatus(g,y),p=ms.p,rs=all.filter(r=>r.g.key===g.key);return [g.name,g.leadName,g.kpi||ms.code!=="none"?(WF[ms.code]?.[0]||""):"Not required yet",p?.firstSubmittedAt?fmtDate(p.firstSubmittedAt)+(p.firstSubmittedAt.slice(0,10)>dueFor(y,g.key)?" (late)":""):"-",String(rs.length),String(rs.filter(r=>r.sk==="held").length)]}))}
+  pdfFooters(doc,"TOW Ministry Training Planner");return doc;
+}
+async function reportCsv(y){
+  const rows=reportFilter(reportRows(y));if(!rows.length){toast("Nothing to export for these filters.");return}
+  const q=v=>{v=String(v??"");return /[",\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v};
+  const head=["Year","Month","Date","Day","Start","End","Ministry","Lead","Training #","EN/CN #","Team","Course","Plan status","Training status","PIC","Venue","Attendance","Est. cost (RM)","Actual cost (RM)","Report summary"];
+  const lines=[head.map(q).join(",")].concat(rows.sort((a,b)=>(a.t.date||"9").localeCompare(b.t.date||"9")).map(r=>[y,r.t.date?new Date(r.t.date).toLocaleString("en-GB",{month:"long"}):"",r.t.date||"",r.t.date?DOW[pd(r.t.date).getDay()]:"",r.t.start||"",r.t.end||"",r.g.name,r.g.leadName,r.i+1,r.ln,rTeam(r),rCourse(r),WF[r.code]?.[0]||"",r.L.label,r.t.pic||"",[r.t.venue,r.t.venueDetail].filter(Boolean).join(" - "),rAtt(r),tCost(r.t),r.t.delivery?.actualCost??"",r.t.delivery?.feedback||""].map(q).join(",")));
+  await saveFile(`TOW-Training-Report-${y}.csv`,"\ufeff"+lines.join("\n"));
+}
+
 /* ================= Views & boot ================= */
 function setView(v){
   S.view=v;
-  for(const x of ["form","calendar","overview","reminders","settings"]){$("#view-"+x).hidden=x!==v;$("#tab-"+x).setAttribute("aria-selected",x===v)}
+  for(const x of ["form","calendar","overview","reports","reminders","settings"]){$("#view-"+x).hidden=x!==v;$("#tab-"+x).setAttribute("aria-selected",x===v)}
   try{history.replaceState(null,"","#"+v)}catch(_){}
   renderAll(); window.scrollTo(0,0);
 }
 function renderAll(){
   $("#tab-settings").hidden=!S.isAdmin; $("#tab-reminders").hidden=!S.isAdmin;
-  if(!S.isAdmin&&(S.view==="reminders"||S.view==="settings")){S.view="form";for(const x of ["form","calendar","overview","reminders","settings"]){$("#view-"+x).hidden=x!=="form";$("#tab-"+x).setAttribute("aria-selected",x==="form")}}
+  if(!S.isAdmin&&(S.view==="reminders"||S.view==="settings")){S.view="form";for(const x of ["form","calendar","overview","reports","reminders","settings"]){$("#view-"+x).hidden=x!=="form";$("#tab-"+x).setAttribute("aria-selected",x==="form")}}
   if(S.view==="form") renderForm(); else $("#savebar").hidden=true;
   if(S.view==="calendar") renderCalendar();
   if(S.view==="overview") renderOverview();
+  if(S.view==="reports") renderReports();
   if(S.view==="settings") renderSettings();
   if(S.view==="reminders") renderReminders();
   {const n=remindersCount(),b=$("#tab-reminders");if(b)b.textContent=n?`Reminders (${n})`:"Reminders"}
