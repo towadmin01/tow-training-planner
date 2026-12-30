@@ -196,6 +196,13 @@ select:disabled{cursor:default;background-image:none;padding-right:9px}
 .uchip.other{border-style:dashed}
 .paper.slim{padding:6px 10px;background:transparent;border-style:dashed}.paper.slim .pt{flex:1;color:var(--muted)}
 .rtabs{display:flex;flex-wrap:wrap;gap:6px}
+@media print{@page{size:A4 landscape;margin:9mm}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  body{background:#fff!important}header.top,.savebar,.toast,#conn,.noprint,.card:has(#cal-year),#cm-prev,#cm-next,.pillbtn .pill:after{display:none!important}
+  main.wrap{max-width:none;padding:0}.card{box-shadow:none!important}
+  .mnav select{border:0;appearance:none;-webkit-appearance:none;font-size:18px;padding:0;background:none}
+  .mday,.cchip,tr,.conf,.card:has(.mgrid){break-inside:avoid}.mday{min-height:72px}.pagehead p{display:none}
+  details.sec>summary::-webkit-details-marker{display:none}}
 .mnav{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.mnav select{width:auto;margin:0;font-weight:700}
 .mgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .mhd{background:var(--soft);font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;padding:6px 8px;border-bottom:1px solid var(--line)}
@@ -1660,7 +1667,7 @@ function renderCalendar(){
   v.innerHTML=pageHead(`${y} Training Calendar`,`Pick a month to see every ministry's trainings day by day. Tap a training to open its plan; tap a red one to fix the clash.`)+
   `<div class="card mnav"><button class="btn small" type="button" id="cm-prev" aria-label="Previous month" ${CM===0?"disabled":""}>‹</button><select id="cm-sel" aria-label="Month">${MONL.map((n,i)=>`<option value="${i}" ${CM===i?"selected":""}>${n} ${y}</option>`).join("")}<option value="all" ${CM==="all"?"selected":""}>Whole year</option></select><button class="btn small" type="button" id="cm-next" aria-label="Next month" ${CM===11||CM==="all"?"disabled":""}>›</button>
     <div class="row" style="margin-left:auto"><span class="pill sub">${entries.length} training${entries.length===1?"":"s"}</span><span class="pill none">${mins.size} ministr${mins.size===1?"y":"ies"}</span><span class="pill ok">${nApp} approved</span>${nOpen?`<span class="pill bad">${groups.length} clash${groups.length>1?"es":""} to resolve</span>`:entries.length?`<span class="pill ok">No clashes</span>`:""}${nAcc?`<span class="pill ok">${nAcc} clash accepted</span>`:""}
-    <button class="btn small primary" type="button" id="cm-pdf">${ICON.pdf} ${CM==="all"?"Year":"Monthly"} report</button></div></div>`+
+    <button class="btn small noprint" type="button" id="cm-print">🖨 Print this view</button><button class="btn small primary noprint" type="button" id="cm-pdf">${ICON.pdf} ${CM==="all"?"Year":"Monthly"} report</button></div></div>`+
   `<div class="card row spread"><div class="row calf"><label class="f" style="display:flex;align-items:center;gap:8px">Year<select id="cal-year" style="width:auto;margin:0">${S.cfg.years.map(x=>`<option ${x===y?"selected":""}>${x}</option>`).join("")}</select></label>
     <select id="cal-lead" aria-label="Filter by lead"><option value="">All leads</option>${orderedLeads().map(g=>`<option value="${g.key}" ${cf.lead===g.key?"selected":""}>${esc(g.name)}</option>`).join("")}</select>
     <select id="cal-min" aria-label="Filter by ministry"><option value="">All ministries</option>${orderedMins(false).filter(m=>!m.group&&m.active!==false).map(m=>`<option value="${m.key}" ${cf.min===m.key?"selected":""}>${esc(m.name)}</option>`).join("")}</select>
@@ -1673,6 +1680,7 @@ function renderCalendar(){
   $("#cal-year").onchange=e=>{if(S.dirty&&!confirmLeave())return e.target.value=S.year;S.year=+e.target.value;loadForm();renderAll()};
   $("#cal-pdf").onclick=e=>pdfOut(()=>calendarPdf(y),`TOW-Training-Calendar-${y}`,e.currentTarget);
   const goM=m=>{S.calM=m;renderCalendar()};
+  $("#cm-print").onclick=()=>printView(v);
   $("#cm-prev").onclick=()=>goM(CM===0?0:CM-1);$("#cm-next").onclick=()=>goM(CM===11?11:CM+1);$("#cm-sel").onchange=e=>goM(e.target.value==="all"?"all":+e.target.value);
   $("#cm-pdf").onclick=e=>{const g=cf.min?orderedMinGroups(false).find(g=>g.mkey===cf.min||(g.ministries||[]).some(m=>(m.key||m)===cf.min)):null;
     const fo={lead:cf.lead||"",min:g?.key||"",month:CM==="all"?"":String(CM+1).padStart(2,"0"),st:""};
@@ -1700,6 +1708,10 @@ function clashLines(g){
   const fix=g.move.map(e=>e.slot?`Proposed: move ${kName(e.k)} #${e.i+1} to ${e.slot.sameDay?`${fmtTime(e.slot.start)}–${fmtTime(e.slot.end)} the same day`:slotTxt(e.slot)}.`:`No free slot found for ${kName(e.k)} #${e.i+1}; agree a new time with the other lead.`).join(" ");
   return {head:`${d}: ${who} overlap.`,ppl:ppl.length?`Same people in both: ${ppl.join(", ")}.`:"",fix};
 }
+/* print the current view: open every section first, then put them back */
+function printView(v){const ds=[...v.querySelectorAll("details")],was=ds.map(d=>d.open);ds.forEach(d=>d.open=true);document.body.classList.add("printing");
+  const done=()=>{ds.forEach((d,i)=>d.open=was[i]);document.body.classList.remove("printing");window.removeEventListener("afterprint",done)};window.addEventListener("afterprint",done);
+  try{window.print()}catch(e){done();toast("Printing isn't available here. Use the Monthly report PDF instead.")}}
 function planKeyOf(id,i){const p=S.plans[id];if(!p)return null;if(isLegacy(id,p)){const t=p.trainings?.[i];return "mn"+legacyMin(t||{},p.ministry)}return p.ministry}
 function openPlanOf(id,i){const k=planKeyOf(id,i);if(!k)return;if(S.dirty&&!confirmLeave())return;S.key=k;loadForm();setView("form");scrollTo(0,0)}
 function popup(title,html){
