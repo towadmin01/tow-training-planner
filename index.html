@@ -196,6 +196,20 @@ select:disabled{cursor:default;background-image:none;padding-right:9px}
 .uchip.other{border-style:dashed}
 .paper.slim{padding:6px 10px;background:transparent;border-style:dashed}.paper.slim .pt{flex:1;color:var(--muted)}
 .rtabs{display:flex;flex-wrap:wrap;gap:6px}
+.mnav{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.mnav select{width:auto;margin:0;font-weight:700}
+.mgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.mhd{background:var(--soft);font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;padding:6px 8px;border-bottom:1px solid var(--line)}
+.mday{min-height:96px;padding:5px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:4px;min-width:0}
+.mday:nth-child(7n){border-right:0}.mday.out{background:#FAFBF9}.mday.we{background:#FCFCFA}.mday.today{box-shadow:inset 0 0 0 2px #D9B45A}
+.mdn{display:flex;gap:6px;align-items:baseline;font-size:12px}.mdn span{display:none;color:var(--muted);font-size:11px}
+.cchip{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:1px;background:#fff;border:1px solid var(--line);border-left:4px solid var(--c);border-radius:6px;padding:4px 6px;font-size:11px;line-height:1.3;min-width:0}
+.cchip:hover{box-shadow:0 2px 8px rgba(0,0,0,.08)}.cchip:focus-visible{outline:2px solid #0E4B4F}
+.cchip .ct{font-weight:700}.cchip .cn{font-weight:600;overflow-wrap:break-word}.cchip .cc{color:var(--muted);overflow-wrap:break-word}
+.cchip.dr{border-style:dashed;border-left-style:solid}.cchip.cl{background:var(--red-bg);border-color:#E9A3A3;border-left-color:var(--red)}.cchip.ca{border-color:#9ED3B2}
+.cchip .cf{font-weight:700;color:var(--red);font-size:10.5px}.cchip .cf.ok{color:var(--green)}
+.legend .lg-cl,.legend .lg-ca,.legend .lg-dr{display:inline-block;width:12px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.lg-cl{background:var(--red-bg);border:1px solid var(--red)}.lg-ca{background:#fff;border:1px solid #1E7A46}.lg-dr{background:#fff;border:1px dashed #7B847D}
+@media (max-width:760px){.mgrid{display:block;border:0}.mhd,.mday.out,.mday.none{display:none}.mday{min-height:0;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;padding:8px}.mdn{font-size:14px}.mdn span{display:inline}}
 .backbtn{margin-bottom:8px;font-weight:600}
 .cokrow{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}.cokrow input{flex:1;min-width:200px}
 .pillbtn{all:unset;cursor:pointer;display:inline-block;border-radius:999px}.pillbtn:hover .pill{filter:brightness(.95);box-shadow:0 0 0 2px rgba(14,75,79,.18)}.pillbtn:focus-visible{outline:2px solid #0E4B4F;outline-offset:2px}
@@ -1616,7 +1630,10 @@ function timelineSvg(y,entries,clashKeys){
 }
 function renderCalendar(){
   const v=$("#view-calendar"), y=S.year, cf=S.calF||{}, inCF=e=>(!cf.lead||(MIN(e.p.ministry)?.leadKey||e.p.ministry)===cf.lead)&&(!cf.min||unitParts(e.k).some(x=>baseOf(x)===cf.min));
-  const entries=allEntries(y).filter(inCF), groups=proposals(y).filter(g=>g.list.some(inCF));
+  if(S.calM==null){const td=today();S.calM=+td.slice(0,4)===y?+td.slice(5,7)-1:0}
+  const CM=S.calM, inM=e=>CM==="all"||pd(e.t.date).getMonth()===CM;
+  const allE=allEntries(y).filter(inCF), entries=allE.filter(inM), allG=proposals(y).filter(g=>g.list.some(inCF)), groups=allG.filter(g=>g.list.some(inM));
+  const cmap=clashMap(y).m;
   const clashKeys=new Set(groups.flatMap(g=>g.list.map(e=>e.key))), nMove=groups.reduce((a,g)=>a+g.move.length,0);
   const canApply=e=>S.isAdmin||(S.canWrite&&(S.key===e.k||curId()===e.id));
   const conflictHtml=groups.map(g=>{
@@ -1631,25 +1648,57 @@ function renderCalendar(){
   for(const e of entries){const m=pd(e.t.date).getMonth();if(m!==lastM){body+=`<tr class="month"><td colspan="5">${MONL[m]} ${y}</td></tr>`;lastM=m}
     const code=wf(e.p,S.reviews[e.id]);
     body+=`<tr><td class="date" style="box-shadow:inset 4px 0 0 ${laneColor(e.k)}">${esc(fmtDate(e.t.date))}<div class="muted small">${esc(fmtTime(e.t.start))}${e.t.end?"–"+esc(fmtTime(e.t.end)):""}</div></td><td>${minTags(e.k)} <span class="muted small">#${e.i+1}${langNums(e.p.trainings)[e.i]?" · "+langNums(e.p.trainings)[e.i]:""}</span>${langTag(e.t)?` <span class="pill none">${esc(langTag(e.t))}</span>`:""}<div class="muted small">${esc(courseLabel(e.k,e.t))}</div></td><td>${esc(e.t.pic)}<div class="muted small">${esc([e.t.venue,e.t.venueDetail].filter(Boolean).join(" · "))}</div></td><td><button type="button" class="pillbtn" data-copen="${esc(e.id)}|${e.i}" title="${S.isAdmin?"Open to review and approve":"Open this plan"}">${pill(code)}</button></td><td>${clashKeys.has(e.key)?`<button type="button" class="pillbtn" data-clash="${esc(e.key)}" title="See the clash and fix it"><span class="pill bad">Clash ›</span></button>`:(()=>{const ao=entries.find(o=>o.key!==e.key&&o.t.date===e.t.date&&tOverlap(o.t,e.t)&&(clashOk(e.t)||clashOk(o.t)));return ao?`<span class="pill ok" title="${esc((clashOk(e.t)?e.t:ao.t).clashOk.reason||"")}">Clash accepted</span>`:""})()||(()=>{const L=life(e.t,code);return ["held","due","overdue","unfulfilled","request","cancelled"].includes(L.k)?lifePill(L):""})()}</td></tr>`}
-  v.innerHTML=pageHead(`${y} Training Calendar`,`Every ministry's saved training dates on one timeline. Ministries can share a date. A clash is flagged only when two trainings overlap in time (7am–10pm) and either share people or have no attendee list yet; each clash comes with a proposed new time or date.`)+
+  const monthGrid=(()=>{if(CM==="all")return "";
+    const first=new Date(y,CM,1),days=new Date(y,CM+1,0).getDate(),lead=(first.getDay()+6)%7,td=today();let cells="";
+    for(let b=0;b<lead;b++)cells+=`<div class="mday out"></div>`;
+    for(let d=1;d<=days;d++){const ds=`${y}-${String(CM+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`,es=entries.filter(e=>e.t.date===ds).sort((a,b)=>(a.t.start||"").localeCompare(b.t.start||"")),dow=new Date(y,CM,d).getDay();
+      cells+=`<div class="mday ${es.length?"has":"none"} ${ds===td?"today":""} ${dow===0||dow===6?"we":""}"><div class="mdn"><b>${d}</b><span>${DOW[dow]}</span></div>${es.map(e=>{const c=cmap.get(e.t),code=wf(e.p,S.reviews[e.id]);
+        return `<button type="button" class="cchip ${c?.state==="open"?"cl":c?.state==="accepted"?"ca":""} ${isLive(code)?"":"dr"}" style="--c:${laneColor(e.k)}" ${c?.state==="open"?`data-clash="${esc(e.key)}"`:`data-copen="${esc(e.id)}|${e.i}"`} title="${esc(kName(e.k)+" #"+(e.i+1)+" · "+timeTxt(e.t)+" · "+(courseLabel(e.k,e.t)||"")+" · "+(WF[code]?.[0]||""))}"><span class="ct">${esc(timeTxt(e.t))}</span><span class="cn">${esc(kName(e.k))} #${e.i+1}</span><span class="cc">${esc(courseLabel(e.k,e.t)||"")}</span>${c?.state==="open"?`<span class="cf">Clash · resolve</span>`:c?.state==="accepted"?`<span class="cf ok">Clash accepted</span>`:""}</button>`}).join("")}</div>`}
+    const tail=(7-(lead+days)%7)%7;for(let b=0;b<tail;b++)cells+=`<div class="mday out"></div>`;
+    return `<div class="mgrid">${["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(d=>`<div class="mhd">${d}</div>`).join("")}${cells}</div>${entries.length?"":`<div class="empty">No trainings in ${MONL[CM]} ${y}.</div>`}`})();
+  const mins=new Set(entries.map(e=>baseOf(unitParts(e.k)[0]))),nOpen=entries.filter(e=>cmap.get(e.t)?.state==="open").length,nAcc=entries.filter(e=>cmap.get(e.t)?.state==="accepted").length,nApp=entries.filter(e=>wf(e.p,S.reviews[e.id])==="approved").length;
+  v.innerHTML=pageHead(`${y} Training Calendar`,`Pick a month to see every ministry's trainings day by day. Tap a training to open its plan; tap a red one to fix the clash.`)+
+  `<div class="card mnav"><button class="btn small" type="button" id="cm-prev" aria-label="Previous month" ${CM===0?"disabled":""}>‹</button><select id="cm-sel" aria-label="Month">${MONL.map((n,i)=>`<option value="${i}" ${CM===i?"selected":""}>${n} ${y}</option>`).join("")}<option value="all" ${CM==="all"?"selected":""}>Whole year</option></select><button class="btn small" type="button" id="cm-next" aria-label="Next month" ${CM===11||CM==="all"?"disabled":""}>›</button>
+    <div class="row" style="margin-left:auto"><span class="pill sub">${entries.length} training${entries.length===1?"":"s"}</span><span class="pill none">${mins.size} ministr${mins.size===1?"y":"ies"}</span><span class="pill ok">${nApp} approved</span>${nOpen?`<span class="pill bad">${groups.length} clash${groups.length>1?"es":""} to resolve</span>`:entries.length?`<span class="pill ok">No clashes</span>`:""}${nAcc?`<span class="pill ok">${nAcc} clash accepted</span>`:""}
+    <button class="btn small primary" type="button" id="cm-pdf">${ICON.pdf} ${CM==="all"?"Year":"Monthly"} report</button></div></div>`+
   `<div class="card row spread"><div class="row calf"><label class="f" style="display:flex;align-items:center;gap:8px">Year<select id="cal-year" style="width:auto;margin:0">${S.cfg.years.map(x=>`<option ${x===y?"selected":""}>${x}</option>`).join("")}</select></label>
     <select id="cal-lead" aria-label="Filter by lead"><option value="">All leads</option>${orderedLeads().map(g=>`<option value="${g.key}" ${cf.lead===g.key?"selected":""}>${esc(g.name)}</option>`).join("")}</select>
     <select id="cal-min" aria-label="Filter by ministry"><option value="">All ministries</option>${orderedMins(false).filter(m=>!m.group&&m.active!==false).map(m=>`<option value="${m.key}" ${cf.min===m.key?"selected":""}>${esc(m.name)}</option>`).join("")}</select>
     ${cf.lead||cf.min?`<button class="btn small ghost" type="button" id="cal-clear">Clear</button>`:""}</div>
-    <div class="row"><span class="pill sub">${entries.length} trainings</span>${groups.length?`<span class="pill bad">${groups.length} clash${groups.length>1?"es":""} · ${nMove} to move</span>`:entries.length?`<span class="pill ok">No clashes</span>`:""}
-    <button class="btn icon" type="button" id="cal-pdf" title="Download calendar (PDF)" aria-label="Download calendar (PDF)">${ICON.pdf}</button></div></div>
-  ${groups.length?sec("clashes","","Clashes to Resolve","",`<span class="pill bad">${groups.length}</span>`,conflictHtml):""}
-  ${sec("timeline","","Timeline","","",`<div class="tl">${timelineSvg(y,entries,clashKeys)}<div class="legend">${[...new Set(entries.flatMap(e=>unitParts(e.k)))].map(k=>`<span><i style="background:${laneColor(k)}"></i>${esc(minName(k))}</span>`).join("")}<span><i style="background:#fff;border:2px solid #7B847D;width:8px;height:8px"></i>Draft</span><span><i style="background:#fff;border:2px solid #9C0006;width:10px;height:10px"></i>Clash</span><span><i style="background:#D9B45A;border-radius:0;width:2px;height:10px"></i>Today</span></div></div>`)}
-  ${sec("schedule","","Schedule","",`<span class="small muted">${entries.length}</span>`,entries.length?`<div class="tablewrap"><table><thead><tr><th>Date / Time</th><th>Ministry / Course</th><th>PIC / Venue</th><th>Plan</th><th></th></tr></thead><tbody>${body}</tbody></table></div>`:`<div class="empty">No trainings saved for ${y} yet. They appear here as ministries save their plans.</div>`)}`;
+    <div class="row"><button class="btn icon" type="button" id="cal-pdf" title="Download the whole-year timeline (PDF)" aria-label="Download the whole-year timeline (PDF)">${ICON.pdf}</button></div></div>
+  ${groups.length?sec("clashes","",CM==="all"?"Clashes to Resolve":`Clashes to Resolve · ${MONL[CM]}`,"",`<span class="pill bad">${groups.length}</span>`,conflictHtml):""}
+  ${CM==="all"?"":`<div class="card" style="padding:12px">${monthGrid}<div class="legend" style="margin-top:8px"><span><i class="lg-cl"></i>Clash to resolve</span><span><i class="lg-ca"></i>Clash accepted</span><span><i class="lg-dr"></i>Not approved yet</span></div></div>`}
+  ${sec("schedule","",CM==="all"?"Schedule":`Schedule · ${MONL[CM]}`,"",`<span class="small muted">${entries.length}</span>`,entries.length?`<div class="tablewrap"><table><thead><tr><th>Date / Time</th><th>Ministry / Course</th><th>PIC / Venue</th><th>Plan</th><th></th></tr></thead><tbody>${body}</tbody></table></div>`:`<div class="empty">No trainings saved for ${y} yet. They appear here as ministries save their plans.</div>`)}`;
   v.querySelectorAll("details.sec").forEach(d=>d.addEventListener("toggle",()=>{S.open[d.dataset.sec]=d.open}));
   $("#cal-year").onchange=e=>{if(S.dirty&&!confirmLeave())return e.target.value=S.year;S.year=+e.target.value;loadForm();renderAll()};
   $("#cal-pdf").onclick=e=>pdfOut(()=>calendarPdf(y),`TOW-Training-Calendar-${y}`,e.currentTarget);
+  const goM=m=>{S.calM=m;renderCalendar()};
+  $("#cm-prev").onclick=()=>goM(CM===0?0:CM-1);$("#cm-next").onclick=()=>goM(CM===11?11:CM+1);$("#cm-sel").onchange=e=>goM(e.target.value==="all"?"all":+e.target.value);
+  $("#cm-pdf").onclick=e=>{const g=cf.min?orderedMinGroups(false).find(g=>g.mkey===cf.min||(g.ministries||[]).some(m=>(m.key||m)===cf.min)):null;
+    const fo={lead:cf.lead||"",min:g?.key||"",month:CM==="all"?"":String(CM+1).padStart(2,"0"),st:""};
+    pdfOut(()=>reportPdf(y,"month",fo),`TOW-Training-Report-${CM==="all"?"":MONL[CM]+"-"}${y}`,e.currentTarget)};
   $("#cal-lead").onchange=e=>{S.calF=Object.assign({},cf,{lead:e.target.value});renderCalendar()};
   $("#cal-min").onchange=e=>{S.calF=Object.assign({},cf,{min:e.target.value});renderCalendar()};
   $("#cal-clear")?.addEventListener("click",()=>{S.calF={};renderCalendar()});
   v.querySelectorAll("[data-move]").forEach(b=>b.onclick=()=>{const [id,i,to,st,en]=b.dataset.move.split("|");applyMove(id,+i,to,b,st,en)});
   v.querySelectorAll("[data-copen]").forEach(b=>b.onclick=()=>{const [id,i]=b.dataset.copen.split("|");openPlanOf(id,+i)});
-  v.querySelectorAll("[data-clash]").forEach(b=>b.onclick=()=>{const e=entries.find(x=>x.key===b.dataset.clash),g=e&&groups.find(g=>g.list.some(x=>x.key===e.key));if(e&&g)clashDialog(e,g.list.find(x=>x.key===e.key),canApply(e))});
+  v.querySelectorAll("[data-clash]").forEach(b=>b.onclick=()=>{const e=allE.find(x=>x.key===b.dataset.clash),g=e&&allG.find(g=>g.list.some(x=>x.key===e.key));if(e&&g)clashDialog(e,g.list.find(x=>x.key===e.key),canApply(e))});
+}
+
+/* ---- clash lookup by training, and short ministry+team names ---- */
+const kName=k=>{const ps=unitParts(k),b=[...new Set(ps.map(x=>MIN(baseOf(x))?.name||minName(x)))].join(" + "),L=[...new Set(ps.map(x=>/zh$/.test(x)?"CN":/en$/.test(x)?"EN":"").filter(Boolean))];return b+(L.length?` (${L.join("+")})`:"")};
+function clashMap(y){
+  const m=new Map(),gs=proposals(y),en=allEntries(y);
+  gs.forEach(g=>g.list.forEach(e=>m.set(e.t,{state:"open",g,e,move:!g.keep.has(e.key),slot:e.slot||null,why:e.why||[]})));
+  en.forEach(e=>{if(m.has(e.t))return;const o=en.find(o=>o.key!==e.key&&o.t.date===e.t.date&&tOverlap(o.t,e.t)&&(clashOk(e.t)||clashOk(o.t)));if(o)m.set(e.t,{state:"accepted",e,other:o,reason:(clashOk(e.t)?e.t:o.t).clashOk.reason||""})});
+  return {m,gs};
+}
+/* one plain-language line per clash group, with the proposed fix */
+function clashLines(g){
+  const d=fmtDate(g.list[0].t.date),who=g.list.map(e=>`${kName(e.k)} #${e.i+1} (${timeTxt(e.t)})`).join(" and ");
+  const ppl=[...new Set(g.list.flatMap(e=>(e.why||[]).filter(w=>w.r.kind==="people").flatMap(w=>w.r.names)))];
+  const fix=g.move.map(e=>e.slot?`Proposed: move ${kName(e.k)} #${e.i+1} to ${e.slot.sameDay?`${fmtTime(e.slot.start)}–${fmtTime(e.slot.end)} the same day`:slotTxt(e.slot)}.`:`No free slot found for ${kName(e.k)} #${e.i+1}; agree a new time with the other lead.`).join(" ");
+  return {head:`${d}: ${who} overlap.`,ppl:ppl.length?`Same people in both: ${ppl.join(", ")}.`:"",fix};
 }
 function planKeyOf(id,i){const p=S.plans[id];if(!p)return null;if(isLegacy(id,p)){const t=p.trainings?.[i];return "mn"+legacyMin(t||{},p.ministry)}return p.ministry}
 function openPlanOf(id,i){const k=planKeyOf(id,i);if(!k)return;if(S.dirty&&!confirmLeave())return;S.key=k;loadForm();setView("form");scrollTo(0,0)}
@@ -2007,7 +2056,7 @@ function reportRows(y){
   });
   return out;
 }
-function reportFilter(rows){const f=S.rpF||{};return rows.filter(r=>(!f.lead||r.g.leadKey===f.lead)&&(!f.min||r.g.key===f.min)&&(!f.st||r.sk===f.st)&&(!f.month||(r.t.date||"").slice(5,7)===f.month))}
+function reportFilter(rows,fo){const f=fo||S.rpF||{};return rows.filter(r=>(!f.lead||r.g.leadKey===f.lead)&&(!f.min||r.g.key===f.min)&&(!f.st||r.sk===f.st)&&(!f.month||(r.t.date||"").slice(5,7)===f.month))}
 const rTeam=r=>r.t.unit?minName(r.t.unit):"Team not set";
 const rCourse=r=>courseLabel(r.g.key,r.t)||"Course not set";
 const rWhen=r=>r.t.date?`${fmtDate(r.t.date)}${r.t.start?" · "+fmtTime(r.t.start)+(r.t.end?"–"+fmtTime(r.t.end):""):""}`:"No date";
@@ -2016,12 +2065,17 @@ function rTable(rows,cols){
   const C={when:["Date / Time",r=>`<b>${esc(rWhen(r))}</b>`],min:["Ministry",r=>`${minTags(r.t.unit||r.g.mkey)}<div class="small muted">${esc(r.g.leadName)}</div>`],
     tr:["Training",r=>`<b>#${r.i+1}</b>${r.ln?` <span class="muted small">${esc(r.ln)}</span>`:""}<div>${esc(rCourse(r))}</div><div class="small muted">${esc(rTeam(r))}</div>`],
     plan:["Plan",r=>pill(r.code)],st:["Training status",r=>lifePill(r.L)],att:["Attended",r=>esc(rAtt(r))],cost:["Est. cost",r=>esc(rm(tCost(r.t)))],
+    clash:["Clash",r=>{const c=RCL?.get(r.t);return c?.state==="open"?`<span class="pill bad">To resolve</span>`:c?.state==="accepted"?`<span class="pill ok" title="${esc(c.reason)}">Accepted</span>`:""}],
     venue:["PIC / Venue",r=>`${esc(r.t.pic||"")}<div class="small muted">${esc([r.t.venue,r.t.venueDetail].filter(Boolean).join(" · "))}</div>`]};
   return `<div class="tablewrap"><table class="rtable"><thead><tr>${cols.map(c=>`<th>${C[c][0]}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr data-ropen="${r.g.key}">${cols.map(c=>`<td>${C[c][1](r)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
 }
 function rCounts(rows){const c={};rows.forEach(r=>c[r.sk]=(c[r.sk]||0)+1);return c}
 function rCountPills(rows){const c=rCounts(rows);return RSTAT.filter(([k])=>c[k]).map(([k,l])=>`<span class="pill ${k==="held"?"ok":["overdue","unfulfilled"].includes(k)?"bad":["due","request","notapproved"].includes(k)?"draft":k==="upcoming"?"sub":"none"}">${esc(l.replace(/ \(.*\)/,""))} ${c[k]}</span>`).join(" ")}
+let RCL=null;
+const rClashNote=rs=>{const ts=new Set(rs.map(r=>r.t)),gs=(RCLG||[]).filter(g=>g.list.some(e=>ts.has(e.t)));return gs.length?`<div class="note bad"><b>${gs.length} clash${gs.length>1?"es":""} to resolve</b>${gs.map(g=>{const l=clashLines(g);return `<div class="small" style="margin-top:4px">• ${esc(l.head)} ${esc(l.ppl)} <i>${esc(l.fix)}</i></div>`}).join("")}</div>`:""};
+let RCLG=null;
 function renderReports(){
+  {const cm=clashMap(S.year);RCL=cm.m;RCLG=cm.gs}
   const v=$("#view-reports"),y=S.year,f=S.rpF||(S.rpF={}),type=S.rpType||"ministry",all=reportRows(y),rows=reportFilter(all);
   const tabs=[["ministry","By ministry"],["month","By month"],["status","By status"],["plans","Plan submissions"]];
   const MONTHS=["01","02","03","04","05","06","07","08","09","10","11","12"];
@@ -2031,12 +2085,12 @@ function renderReports(){
     body=groups.map(g=>{const rs=rows.filter(r=>r.g.key===g.key),code=minStatus(g,y).code,[bg,fg]=mColor(g.mkey);
       if(!rs.length&&(f.st||f.month))return "";
       return `<div class="card rsec" style="border-left:5px solid ${fg}"><div class="rhead"><div><h3>${esc(g.name)}</h3><span class="small muted">${esc(g.leadName)}${g.kpi?"":" · not required yet"}</span></div><div class="row">${!g.kpi&&code==="none"?`<span class="pill none">Not required yet</span>`:pill(code)}<span class="pill none">${rs.length} training${rs.length===1?"":"s"}</span></div></div>
-        ${rs.length?`<div class="rcounts">${rCountPills(rs)}</div>${rTable(rs,["tr","when","st","att","cost"])}`:`<div class="small muted">No trainings planned yet.</div>`}</div>`}).join("");
+        ${rs.length?`<div class="rcounts">${rCountPills(rs)}</div>${rClashNote(rs)}${rTable(rs,["tr","when","st","clash","att","cost"])}`:`<div class="small muted">No trainings planned yet.</div>`}</div>`}).join("");
   }
   if(type==="month"){
     body=MONTHS.filter(m=>!f.month||m===f.month).map(m=>{const rs=rows.filter(r=>(r.t.date||"").slice(5,7)===m).sort((a,b)=>(a.t.date+a.t.start).localeCompare(b.t.date+b.t.start));
       const name=new Date(y,+m-1,1).toLocaleString("en-GB",{month:"long"});
-      return `<div class="card rsec"><div class="rhead"><h3>${name} ${y}</h3><span class="pill none">${rs.length} training${rs.length===1?"":"s"}</span></div>${rs.length?`<div class="rcounts">${rCountPills(rs)}</div>${rTable(rs,["when","min","tr","plan","st","att"])}`:`<div class="small muted">No trainings.</div>`}</div>`}).join("");
+      return `<div class="card rsec"><div class="rhead"><h3>${name} ${y}</h3><span class="pill none">${rs.length} training${rs.length===1?"":"s"}</span></div>${rs.length?`<div class="rcounts">${rCountPills(rs)}</div>${rClashNote(rs)}${rTable(rs,["when","min","tr","plan","st","clash","att"])}`:`<div class="small muted">No trainings.</div>`}</div>`}).join("");
     const nd=rows.filter(r=>!r.t.date);if(nd.length&&!f.month)body+=`<div class="card rsec"><div class="rhead"><h3>No date yet</h3><span class="pill none">${nd.length}</span></div>${rTable(nd,["min","tr","plan","st"])}</div>`;
   }
   if(type==="status"){
@@ -2070,8 +2124,8 @@ function renderReports(){
   $("#rp-pdf").onclick=e=>pdfOut(()=>reportPdf(y,type),`TOW-Training-Report-${tabs.find(t=>t[0]===type)[1].replace(/ /g,"-")}-${y}`,e.currentTarget);
   $("#rp-csv").onclick=()=>reportCsv(y);
 }
-function reportPdf(y,type){
-  const land=type==="month"||type==="status",doc=pdfDoc(land?"landscape":"portrait"),M=36,f=S.rpF||{},rows=reportFilter(reportRows(y)),W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight(),CW=W-2*M,TOP=40,BOT=H-44;
+function reportPdf(y,type,fo){
+  const land=type==="month"||type==="status",doc=pdfDoc(land?"landscape":"portrait"),M=36,f=fo||S.rpF||{},rows=reportFilter(reportRows(y),fo),CM=clashMap(y),W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight(),CW=W-2*M,TOP=40,BOT=H-44;
   const names={ministry:"by Ministry",month:"by Month",status:"by Status",plans:"Plan Submissions"};
   const fl=[f.lead&&allLeads().find(l=>l.key===f.lead)?.name,f.min&&MIN(f.min)?.name,f.month&&new Date(2000,+f.month-1,1).toLocaleString("en-GB",{month:"long"}),f.st&&rStatName(f.st)].filter(Boolean).join(" · ");
   let yy=pdfHeader(doc,`${y} Training Report ${names[type]}`,`Generated ${fmtStamp(nowIso())}${fl?" · Filter: "+fl:""}`,[`${rows.length} trainings`]);
@@ -2109,11 +2163,18 @@ function reportPdf(y,type){
         else if(v.pill||v.tag){const ls=v._ls||[pdfSafe(v.pill||v.tag)];if(ls.length===1)pill(x,y0-1,ls[0],v.colors);else{doc.setFont(PF,"bold");doc.setFontSize(6.8);const w=Math.max(...ls.map(l=>doc.getTextWidth(l)))+12,h=ls.length*9+4;doc.setFillColor(...v.colors[0]);doc.roundedRect(x,y0-1,w,h,6,6,"F");doc.setTextColor(...v.colors[1]);ls.forEach((l,j)=>doc.text(l,x+6,y0+7+j*9))}}}});
     yy=doc.lastAutoTable.finalY;
   };
+  const C_CL={h:"Clash",get:r=>{const c=CM.m.get(r.t);return c?.state==="open"?{pill:"To resolve",colors:CLS.bad}:c?.state==="accepted"?{pill:"Accepted",colors:CLS.ok}:{text:""}}};
   const tagOf=g=>{const [bg,fg]=mColor(g.mkey);return {tag:g.name,colors:[hx(bg),hx(fg)]}};
   const stOf=r=>({pill:r.L.label,colors:CLS[stCls(r.sk)]});
   const plOf=code=>({pill:planLbl(code),colors:CLS[planCls(code)]});
   /* a card: colored bar + title + right pills + count pills, then its table; bar is drawn on each page it spans */
-  const card=(title,sub,rightPills,list,cols,barHex,emptyTxt)=>{
+  /* red box listing the clashes that still need fixing for these rows */
+  const clashBox=list=>{const ts=new Set(list.map(r=>r.t)),gs=CM.gs.filter(g=>g.list.some(e=>ts.has(e.t)));if(!gs.length)return;
+    const x=M+14,w=CW-28;doc.setFont(PF,"normal");doc.setFontSize(7.8);const items=gs.map(g=>{const l=clashLines(g);return doc.splitTextToSize(pdfSafe(`• ${l.head} ${l.ppl} ${l.fix}`.replace(/\s+/g," ")),w-20)});
+    const h=20+items.reduce((a,ls)=>a+ls.length*10+3,0);ensure(h+6);doc.setFillColor(252,224,224);doc.roundedRect(x,yy,w,h,5,5,"F");
+    doc.setFont(PF,"bold");doc.setFontSize(8.2);doc.setTextColor(156,0,6);doc.text(`${gs.length} clash${gs.length>1?"es":""} to resolve`,x+10,yy+13);let cy=yy+24;
+    doc.setFont(PF,"normal");doc.setFontSize(7.8);doc.setTextColor(110,20,20);items.forEach(ls=>{ls.forEach(l=>{doc.text(l,x+10,cy);cy+=10});cy+=3});yy+=h+6};
+  const card=(title,sub,rightPills,list,cols,barHex,emptyTxt,extra)=>{
     const est=58+(list.length?22+Math.min(list.length,1)*44:20);ensure(est);
     const sp=doc.getNumberOfPages(),sy=yy;
     doc.setFont(PF,"bold");doc.setFontSize(11.5);doc.setTextColor(...INKC);doc.text(pdfSafe(title),M+14,yy+16);
@@ -2121,6 +2182,8 @@ function reportPdf(y,type){
     pillsRight(M+CW-10,yy+7,rightPills);yy+=sub?36:26;
     const cnt=rCounts(list),cp=RSTAT.filter(([k])=>cnt[k]).map(([k,l])=>[`${l.replace(/ \(.*\)/,"")} ${cnt[k]}`,CLS[stCls(k)]]);
     if(cp.length)yy+=pillsLeft(M+14,yy,cp,M+CW-10)+4;
+    if(extra&&list.length){const mc={};list.forEach(r=>mc[r.g.key]=(mc[r.g.key]||0)+1);const mp=orderedMinGroups(false).filter(g=>mc[g.key]).map(g=>{const [bg,fg]=mColor(g.mkey);return [`${g.name} ${mc[g.key]}`,[hx(bg),hx(fg)]]});if(mp.length)yy+=pillsLeft(M+14,yy,mp,M+CW-10)+4}
+    if(list.length)clashBox(list);
     if(list.length){yy+=2;table(cols,list,{indent:10})}else{doc.setFont(PF,"normal");doc.setFontSize(8.5);doc.setTextColor(...MUTE);doc.text(pdfSafe(emptyTxt||"No trainings."),M+14,yy+10);yy+=18}
     yy+=10;const ep=doc.getNumberOfPages(),col=barHex?hx(barHex):BRAND;
     for(let p=sp;p<=ep;p++){doc.setPage(p);const a=p===sp?sy:TOP,b=p===ep?yy:BOT;doc.setDrawColor(...LINEC);doc.setLineWidth(.7);doc.roundedRect(M,a,CW,b-a,7,7,"S");doc.setFillColor(...col);doc.rect(M,a+3,3.5,b-a-6,"F")}
@@ -2130,15 +2193,15 @@ function reportPdf(y,type){
     C_MIN={h:"Ministry",get:r=>Object.assign(tagOf(r.g),{})},C_LEAD={h:"Lead",get:r=>({text:r.g.leadName})},C_PLAN={h:"Plan",get:r=>plOf(r.code)},C_VEN={h:"PIC / Venue",get:r=>({lines:[[r.t.pic||"","normal",INKC,8],[[r.t.venue,r.t.venueDetail].filter(Boolean).join(" · "),"normal",MUTE,7]]})};
   const inW=CW-20,wset=(cols,ws)=>cols.map((c,i)=>Object.assign({},c,{w:ws[i]*inW}));
   if(type==="ministry"){
-    const cols=wset([C_TR,C_WHEN,C_ST,C_ATT,C_COST],[.38,.24,.18,.1,.1]);
+    const cols=wset([C_TR,C_WHEN,C_ST,C_CL,C_ATT,C_COST],[.33,.22,.17,.1,.09,.09]);
     orderedMinGroups(false).filter(g=>(!f.lead||g.leadKey===f.lead)&&(!f.min||g.key===f.min)).forEach(g=>{const rs=rows.filter(r=>r.g.key===g.key);if(!rs.length&&(f.st||f.month))return;
       const code=minStatus(g,y).code,pl=!g.kpi&&code==="none"?["Not required yet",CLS.none]:[planLbl(code),CLS[planCls(code)]];
       card(g.name,g.leadName,[pl,[`${rs.length} training${rs.length===1?"":"s"}`,CLS.none]],rs,cols,mColor(g.mkey)[1],"No trainings planned yet.")});
   }
   if(type==="month"){
-    const cols=wset([C_WHEN,C_MIN,C_TR,C_PLAN,C_ST,C_ATT],[.17,.17,.29,.15,.14,.08]);
+    const cols=wset([C_WHEN,C_MIN,C_TR,C_PLAN,C_ST,C_CL,C_ATT],[.15,.16,.25,.14,.13,.1,.07]);
     for(let m=1;m<=12;m++){const mm=String(m).padStart(2,"0");if(f.month&&f.month!==mm)continue;const rs=rows.filter(r=>(r.t.date||"").slice(5,7)===mm).sort((a,b)=>(a.t.date+a.t.start).localeCompare(b.t.date+b.t.start));if(!rs.length&&!f.month)continue;
-      card(`${new Date(y,m-1,1).toLocaleString("en-GB",{month:"long"})} ${y}`,"",[[`${rs.length} training${rs.length===1?"":"s"}`,CLS.none]],rs,cols,null,"No trainings.")}
+      card(`${new Date(y,m-1,1).toLocaleString("en-GB",{month:"long"})} ${y}`,"",[[`${rs.length} training${rs.length===1?"":"s"}`,CLS.none]],rs,cols,null,"No trainings.",true)}
     const nd=rows.filter(r=>!r.t.date);if(nd.length&&!f.month)card("No date yet","",[[String(nd.length),CLS.none]],nd,wset([C_MIN,C_TR,C_PLAN,C_ST],[.22,.4,.2,.18]),null);
   }
   if(type==="status"){
