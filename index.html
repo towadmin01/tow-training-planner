@@ -143,7 +143,7 @@ details.plain summary{cursor:pointer;font-weight:600;font-size:12.5px;color:var(
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:11.5px;color:var(--ink-2);margin-top:8px}
 .legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:-1px}
 .conf{border-left:3px solid var(--red)}
-.conf .who{display:flex;flex-direction:column;gap:4px;margin:8px 0}
+.conf .who{display:flex;flex-direction:column;gap:6px;margin:8px 0}.crow{display:flex;gap:8px;align-items:flex-start;font-size:13px}.crow .pill{flex:none;margin-top:1px;min-width:66px;justify-content:center}
 .fix{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--green-bg);color:var(--green);border-radius:9px;padding:8px 11px;font-size:12.5px}
 .fix.none{background:var(--amber-bg);color:var(--amber)}
 .bars{display:flex;flex-direction:column;gap:9px}
@@ -201,7 +201,7 @@ select:disabled{cursor:default;background-image:none;padding-right:9px}
   body{background:#fff!important}header.top,.savebar,.toast,#conn,.noprint,.card:has(#cal-year),#cm-prev,#cm-next,.pillbtn .pill:after{display:none!important}
   main.wrap{max-width:none;padding:0}.card{box-shadow:none!important}
   .mnav select{border:0;appearance:none;-webkit-appearance:none;font-size:18px;padding:0;background:none}
-  .mday,.cchip,tr,.conf,.card:has(.mgrid){break-inside:avoid}.mday{min-height:72px}.pagehead p{display:none}
+  .mday,.cchip,tr,.conf{break-inside:avoid}.card:has(.mgrid){break-before:page;break-after:page;break-inside:avoid;page-break-inside:avoid}.mday{min-height:62px;padding:3px}.cchip{font-size:9.5px;padding:2px 4px}.pagehead p,.conf .btn{display:none!important}
   details.sec>summary::-webkit-details-marker{display:none}}
 .mnav{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.mnav select{width:auto;margin:0;font-weight:700}
 .mgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid var(--line);border-radius:10px;overflow:hidden}
@@ -1644,12 +1644,11 @@ function renderCalendar(){
   const clashKeys=new Set(groups.flatMap(g=>g.list.map(e=>e.key))), nMove=groups.reduce((a,g)=>a+g.move.length,0);
   const canApply=e=>S.isAdmin||(S.canWrite&&(S.key===e.k||curId()===e.id));
   const conflictHtml=groups.map(g=>{
-    const label=fmtLong(g.wk);
-    const who=g.list.map(e=>`<div class="small"><b>${esc(minName(e.k))}</b> #${e.i+1} · <span class="date">${esc(timeTxt(e.t))}</span>${courseLabel(e.k,e.t)?` · <span class="muted">${esc(courseLabel(e.k,e.t))}</span>`:""} ${g.keep.has(e.key)?`<span class="pill ok">Keeps slot</span>`:`<span class="pill bad">Move</span>`}${(e.why||[]).filter(w=>w.r.kind==="people").map(w=>`<div class="small" style="color:var(--red)">Shared people with ${esc(minName(w.other.k))}: ${esc(w.r.names.join(", "))}</div>`).join("")}${(e.why||[]).some(w=>w.r.kind==="time")&&!people(e.t).length?`<div class="small muted">No attendee list yet.</div>`:""}</div>`).join("");
-    const fixes=g.move.map(e=>e.slot?`<div class="fix"><span>Proposed: move <b>${esc(minName(e.k))} #${e.i+1}</b> to <b>${e.slot.sameDay?`${esc(fmtTime(e.slot.start))}–${esc(fmtTime(e.slot.end))} the same day`:esc(slotTxt(e.slot))}</b>${!e.slot.sameDay&&Math.floor(pd(e.slot.date).getMonth()/3)===Math.floor(pd(e.t.date).getMonth()/3)?" (same quarter)":""}.</span>${canApply(e)?`<button class="btn small" type="button" data-move="${esc(e.id)}|${e.i}|${e.slot.date}|${e.slot.start}|${e.slot.end}">Move</button>`:`<span class="small">The lead can make this change.</span>`}</div>`
-      :`<div class="fix none">No free slot found near ${esc(fmtDate(e.t.date))} for ${esc(minName(e.k))} #${e.i+1}. Try a weekday night (Tue–Thu, 8–10pm) or agree a time with the other lead.</div>`).join("");
-    const tip=g.list.some(e=>!people(e.t).length)?`<div class="small muted" style="margin-top:4px">Or, if the two trainings involve different people, add the attendee names on both and the clash clears.</div>`:"";
-    return `<div class="card conf"><div class="row spread"><h3>${esc(label)}</h3><span class="pill bad">Clash</span></div><div class="who">${who}</div><div class="stack" style="gap:6px">${fixes}</div>${tip}<div class="small muted" style="margin-top:6px">The ministry that submitted its plan first keeps its slot.</div></div>`;
+    const d=g.list[0].t.date;
+    const rows=g.list.map(e=>{const mv=!g.keep.has(e.key),ppl=(e.why||[]).filter(w=>w.r.kind==="people");
+      return `<div class="crow"><span class="pill ${mv?"bad":"ok"}">${mv?"Move":"Keeps slot"}</span><div><b>${esc(kName(e.k))} #${e.i+1}</b> · <span class="date">${esc(timeTxt(e.t))}</span>${courseLabel(e.k,e.t)?` · <span class="muted">${esc(courseLabel(e.k,e.t))}</span>`:""}${ppl.map(w=>`<div class="small" style="color:var(--red)">Same people as ${esc(kName(w.other.k))}: ${esc(w.r.names.join(", "))}</div>`).join("")}</div></div>`}).join("");
+    const fixes=g.move.map(e=>`<div class="fix ${e.slot?"":"none"}"><span>${e.slot?`Proposed: move <b>${esc(kName(e.k))} #${e.i+1}</b> to <b>${e.slot.sameDay?`${esc(fmtTime(e.slot.start))}–${esc(fmtTime(e.slot.end))} the same day`:esc(slotTxt(e.slot))}</b>`:`No free slot near this date for <b>${esc(kName(e.k))} #${e.i+1}</b>. Agree a new time with the other lead.`}</span><span class="row" style="margin-left:auto">${e.slot&&canApply(e)?`<button class="btn small" type="button" data-move="${esc(e.id)}|${e.i}|${e.slot.date}|${e.slot.start}|${e.slot.end}">Move</button>`:""}<button class="btn small ghost" type="button" data-clash="${esc(e.key)}">Other options</button></span></div>`).join("");
+    return `<div class="card conf"><div class="row spread"><h3>${esc(fmtDate(d))} ${pd(d).getFullYear()}</h3><span class="pill bad" title="The ministry that submitted its plan first keeps its slot. If the two trainings involve different people, accept the clash with a reason under Other options.">Clash</span></div><div class="who">${rows}</div>${fixes}</div>`;
   }).join("");
   let body="",lastM=-1;
   for(const e of entries){const m=pd(e.t.date).getMonth();if(m!==lastM){body+=`<tr class="month"><td colspan="5">${MONL[m]} ${y}</td></tr>`;lastM=m}
@@ -2186,7 +2185,7 @@ function reportPdf(y,type,fo){
     const h=20+items.reduce((a,ls)=>a+ls.length*10+3,0);ensure(h+6);doc.setFillColor(252,224,224);doc.roundedRect(x,yy,w,h,5,5,"F");
     doc.setFont(PF,"bold");doc.setFontSize(8.2);doc.setTextColor(156,0,6);doc.text(`${gs.length} clash${gs.length>1?"es":""} to resolve`,x+10,yy+13);let cy=yy+24;
     doc.setFont(PF,"normal");doc.setFontSize(7.8);doc.setTextColor(110,20,20);items.forEach(ls=>{ls.forEach(l=>{doc.text(l,x+10,cy);cy+=10});cy+=3});yy+=h+6};
-  const card=(title,sub,rightPills,list,cols,barHex,emptyTxt,extra)=>{
+  const card=(title,sub,rightPills,list,cols,barHex,emptyTxt,extra,noClashBox)=>{
     const est=58+(list.length?22+Math.min(list.length,1)*44:20);ensure(est);
     const sp=doc.getNumberOfPages(),sy=yy;
     doc.setFont(PF,"bold");doc.setFontSize(11.5);doc.setTextColor(...INKC);doc.text(pdfSafe(title),M+14,yy+16);
@@ -2195,7 +2194,7 @@ function reportPdf(y,type,fo){
     const cnt=rCounts(list),cp=RSTAT.filter(([k])=>cnt[k]).map(([k,l])=>[`${l.replace(/ \(.*\)/,"")} ${cnt[k]}`,CLS[stCls(k)]]);
     if(cp.length)yy+=pillsLeft(M+14,yy,cp,M+CW-10)+4;
     if(extra&&list.length){const mc={};list.forEach(r=>mc[r.g.key]=(mc[r.g.key]||0)+1);const mp=orderedMinGroups(false).filter(g=>mc[g.key]).map(g=>{const [bg,fg]=mColor(g.mkey);return [`${g.name} ${mc[g.key]}`,[hx(bg),hx(fg)]]});if(mp.length)yy+=pillsLeft(M+14,yy,mp,M+CW-10)+4}
-    if(list.length)clashBox(list);
+    if(list.length&&!noClashBox)clashBox(list);
     if(list.length){yy+=2;table(cols,list,{indent:10})}else{doc.setFont(PF,"normal");doc.setFontSize(8.5);doc.setTextColor(...MUTE);doc.text(pdfSafe(emptyTxt||"No trainings."),M+14,yy+10);yy+=18}
     yy+=10;const ep=doc.getNumberOfPages(),col=barHex?hx(barHex):BRAND;
     for(let p=sp;p<=ep;p++){doc.setPage(p);const a=p===sp?sy:TOP,b=p===ep?yy:BOT;doc.setDrawColor(...LINEC);doc.setLineWidth(.7);doc.roundedRect(M,a,CW,b-a,7,7,"S");doc.setFillColor(...col);doc.rect(M,a+3,3.5,b-a-6,"F")}
@@ -2210,7 +2209,53 @@ function reportPdf(y,type,fo){
       const code=minStatus(g,y).code,pl=!g.kpi&&code==="none"?["Not required yet",CLS.none]:[planLbl(code),CLS[planCls(code)]];
       card(g.name,g.leadName,[pl,[`${rs.length} training${rs.length===1?"":"s"}`,CLS.none]],rs,cols,mColor(g.mkey)[1],"No trainings planned yet.")});
   }
-  if(type==="month"){
+  if(type==="month"&&f.month){
+    const mi=+f.month-1,rs=rows.filter(r=>(r.t.date||"").slice(5,7)===f.month).sort((a,b)=>(a.t.date+a.t.start).localeCompare(b.t.date+b.t.start)),mname=`${MONL[mi]} ${y}`;
+    /* month summary tags */
+    const mc={};rs.forEach(r=>mc[r.g.key]=(mc[r.g.key]||0)+1);
+    doc.setFont(PF,"bold");doc.setFontSize(13);doc.setTextColor(...INKC);doc.text(mname,M,yy+4);yy+=12;
+    const mp=orderedMinGroups(false).filter(g=>mc[g.key]).map(g=>{const [bg,fg]=mColor(g.mkey);return [`${g.name} ${mc[g.key]}`,[hx(bg),hx(fg)]]});if(mp.length)yy+=pillsLeft(M,yy,mp,M+CW)+8;
+    /* clashes, one compact card each */
+    const ts=new Set(rs.map(r=>r.t)),gs=CM.gs.filter(g=>g.list.some(e=>ts.has(e.t)));
+    if(gs.length){ensure(40);doc.setFont(PF,"bold");doc.setFontSize(11);doc.setTextColor(156,0,6);doc.text(`Clashes to resolve (${gs.length})`,M,yy+8);yy+=16;
+      gs.forEach(g=>{const lines=g.list.map(e=>({mv:!g.keep.has(e.key),t:`${kName(e.k)} #${e.i+1}  ·  ${timeTxt(e.t)}${courseLabel(e.k,e.t)?"  ·  "+courseLabel(e.k,e.t):""}`,ppl:(e.why||[]).filter(w=>w.r.kind==="people").map(w=>`Same people as ${kName(w.other.k)}: ${w.r.names.join(", ")}`).join("; ")}));
+        const fixes=g.move.map(e=>e.slot?`Proposed: move ${kName(e.k)} #${e.i+1} to ${e.slot.sameDay?`${fmtTime(e.slot.start)}–${fmtTime(e.slot.end)} the same day`:slotTxt(e.slot)}.`:`No free slot near this date for ${kName(e.k)} #${e.i+1}; agree a new time with the other lead.`);
+        const h=26+lines.reduce((a,l)=>a+(l.ppl?24:14),0)+fixes.length*18+4;ensure(h+8);const sy=yy;
+        doc.setDrawColor(...LINEC);doc.setLineWidth(.7);doc.roundedRect(M,sy,CW,h,6,6,"S");doc.setFillColor(156,0,6);doc.rect(M,sy+3,3,h-6,"F");
+        doc.setFont(PF,"bold");doc.setFontSize(10);doc.setTextColor(...INKC);doc.text(pdfSafe(`${fmtDate(g.list[0].t.date)} ${y}`),M+14,sy+16);pillsRight(M+CW-10,sy+7,[["Clash",CLS.bad]]);let cy=sy+26;
+        lines.forEach(l=>{pill(M+14,cy-1,l.mv?"Move":"Keeps slot",l.mv?CLS.bad:CLS.ok);doc.setFont(PF,"normal");doc.setFontSize(8.5);doc.setTextColor(...INKC);doc.text(pdfSafe(l.t),M+80,cy+8);cy+=14;if(l.ppl){doc.setFontSize(7.8);doc.setTextColor(156,0,6);doc.text(pdfSafe(l.ppl),M+80,cy+6);cy+=10}});
+        fixes.forEach(t=>{doc.setFillColor(223,243,231);doc.roundedRect(M+14,cy,CW-28,15,4,4,"F");doc.setFont(PF,"bold");doc.setFontSize(8.2);doc.setTextColor(30,122,70);doc.text(pdfSafe(t),M+22,cy+10.5);cy+=18});
+        yy=sy+h+8});}
+    else if(rs.length){ensure(24);pill(M,yy,"No clashes this month",CLS.ok);yy+=22}
+    /* the month grid: always one whole page */
+    doc.addPage();yy=TOP;doc.setFont(PF,"bold");doc.setFontSize(13);doc.setTextColor(...BRAND);doc.text(`${mname} · Training Calendar`,M,yy+6);yy+=16;
+    const first=new Date(y,mi,1),days=new Date(y,mi+1,0).getDate(),lead=(first.getDay()+6)%7,weeks=Math.ceil((lead+days)/7),cw=CW/7,hh=16,avail=BOT-yy-hh-18;
+    const byDay={};rs.filter(r=>r.t.date).forEach(r=>{(byDay[+r.t.date.slice(8,10)]=byDay[+r.t.date.slice(8,10)]||[]).push(r)});
+    const chipLines=(r,fs,withCourse)=>{doc.setFontSize(fs);const k=r.t.unit||r.g.mkey,w=cw-16;const out=[[pdfSafe(timeTxt(r.t)),"bold"],...doc.splitTextToSize(pdfSafe(`${kName(k)} #${r.i+1}`),w).map(l=>[l,"bold"])];if(withCourse&&courseLabel(k,r.t))doc.splitTextToSize(pdfSafe(courseLabel(k,r.t)),w).forEach(l=>out.push([l,"normal"]));const c=CM.m.get(r.t);if(c)out.push([c.state==="open"?"Clash - resolve":"Clash accepted","bold"]);return out};
+    let fs=7.4,withC=true,rowH=[];
+    for(let tries=0;tries<8;tries++){rowH=[];for(let w=0;w<weeks;w++){let mx=40;for(let c=0;c<7;c++){const d=w*7+c-lead+1;if(d<1||d>days)continue;const h=16+(byDay[d]||[]).reduce((a,r)=>a+chipLines(r,fs,withC).length*fs*1.2+7,0);mx=Math.max(mx,h)}rowH.push(mx)}
+      if(rowH.reduce((a,b)=>a+b,0)<=avail)break;if(withC&&fs<=6.6)withC=false;else fs-=0.4}
+    const tot=rowH.reduce((a,b)=>a+b,0);if(tot<avail){const extra=(avail-tot)/weeks;rowH=rowH.map(h=>Math.min(h+extra,h+40))}
+    doc.setFillColor(...SOFTC);doc.rect(M,yy,CW,hh,"F");["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].forEach((d,c)=>{doc.setFont(PF,"bold");doc.setFontSize(7);doc.setTextColor(...MUTE);doc.text(d.toUpperCase(),M+c*cw+6,yy+11)});
+    let gy=yy+hh;const td=today();
+    for(let w=0;w<weeks;w++){for(let c=0;c<7;c++){const d=w*7+c-lead+1,x=M+c*cw;
+        if(d<1||d>days){doc.setFillColor(250,251,249);doc.rect(x,gy,cw,rowH[w],"F")}else if(c>=5){doc.setFillColor(252,252,250);doc.rect(x,gy,cw,rowH[w],"F")}
+        doc.setDrawColor(...LINEC);doc.setLineWidth(.5);doc.rect(x,gy,cw,rowH[w],"S");if(d<1||d>days)continue;
+        const ds=`${y}-${f.month}-${String(d).padStart(2,"0")}`;if(ds===td){doc.setDrawColor(217,180,90);doc.setLineWidth(1.4);doc.rect(x+1,gy+1,cw-2,rowH[w]-2,"S")}
+        doc.setFont(PF,"bold");doc.setFontSize(8);doc.setTextColor(...INKC);doc.text(String(d),x+5,gy+11);
+        let cy=gy+15;(byDay[d]||[]).sort((a,b)=>(a.t.start||"").localeCompare(b.t.start||"")).forEach(r=>{const k=r.t.unit||r.g.mkey,ls=chipLines(r,fs,withC),h=ls.length*fs*1.2+4,c2=CM.m.get(r.t),open=c2?.state==="open";
+          doc.setFillColor(...(open?[252,224,224]:[255,255,255]));doc.setDrawColor(...(open?[233,163,163]:c2?[158,211,178]:LINEC));doc.setLineWidth(.6);if(!isLive(r.code))doc.setLineDashPattern([2,1.5],0);doc.roundedRect(x+3,cy,cw-6,h,2.5,2.5,"FD");doc.setLineDashPattern([],0);
+          doc.setFillColor(...(open?[156,0,6]:hx(laneColor(k))));doc.rect(x+3,cy+.5,2.4,h-1,"F");
+          let ly=cy+fs+0.6;ls.forEach(([t,st],j)=>{doc.setFont(PF,st);doc.setFontSize(fs);const isFlag=j===ls.length-1&&c2;doc.setTextColor(...(isFlag?(open?[156,0,6]:[30,122,70]):st==="normal"?MUTE:INKC));doc.text(t,x+8,ly);ly+=fs*1.2});cy+=h+3})}
+      gy+=rowH[w]}
+    /* legend */
+    let lx=M;gy+=8;[["Clash to resolve",[252,224,224],[156,0,6],false],["Clash accepted",[255,255,255],[30,122,70],false],["Not approved yet",[255,255,255],MUTE,true]].forEach(([t,bg,bd,dash])=>{doc.setFillColor(...bg);doc.setDrawColor(...bd);doc.setLineWidth(.7);if(dash)doc.setLineDashPattern([2,1.5],0);doc.roundedRect(lx,gy,12,8,2,2,"FD");doc.setLineDashPattern([],0);doc.setFont(PF,"normal");doc.setFontSize(7.5);doc.setTextColor(...MUTE);doc.text(t,lx+16,gy+7);lx+=doc.getTextWidth(t)+34});
+    if(!withC){doc.text("Course names are in the schedule on the next page.",M+CW,gy+7,{align:"right"})}
+    /* the schedule, in date order */
+    doc.addPage();yy=TOP;
+    card(`${mname} · Schedule`,"",[[`${rs.length} training${rs.length===1?"":"s"}`,CLS.none]],rs,wset([C_WHEN,C_MIN,C_TR,C_PLAN,C_ST,C_CL,C_ATT],[.15,.16,.25,.14,.13,.1,.07]),null,"No trainings this month.",false,true);
+  }
+  if(type==="month"&&!f.month){
     const cols=wset([C_WHEN,C_MIN,C_TR,C_PLAN,C_ST,C_CL,C_ATT],[.15,.16,.25,.14,.13,.1,.07]);
     for(let m=1;m<=12;m++){const mm=String(m).padStart(2,"0");if(f.month&&f.month!==mm)continue;const rs=rows.filter(r=>(r.t.date||"").slice(5,7)===mm).sort((a,b)=>(a.t.date+a.t.start).localeCompare(b.t.date+b.t.start));if(!rs.length&&!f.month)continue;
       card(`${new Date(y,m-1,1).toLocaleString("en-GB",{month:"long"})} ${y}`,"",[[`${rs.length} training${rs.length===1?"":"s"}`,CLS.none]],rs,cols,null,"No trainings.",true)}
