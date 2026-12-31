@@ -2139,7 +2139,7 @@ function reportPdf(y,type,fo){
   const land=type==="month"||type==="status",doc=pdfDoc(land?"landscape":"portrait"),M=36,f=fo||S.rpF||{},rows=reportFilter(reportRows(y),fo),CM=clashMap(y),W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight(),CW=W-2*M,TOP=40,BOT=H-44;
   const names={ministry:"by Ministry",month:"by Month",status:"by Status",plans:"Plan Submissions"};
   const fl=[f.lead&&allLeads().find(l=>l.key===f.lead)?.name,f.min&&MIN(f.min)?.name,f.month&&new Date(2000,+f.month-1,1).toLocaleString("en-GB",{month:"long"}),f.st&&rStatName(f.st)].filter(Boolean).join(" · ");
-  let yy=pdfHeader(doc,`${y} Training Report ${names[type]}`,`Generated ${fmtStamp(nowIso())}${fl?" · Filter: "+fl:""}`,[`${rows.length} trainings`]);
+  let yy=type==="month"&&f.month?TOP-14:pdfHeader(doc,`${y} Training Report ${names[type]}`,`Generated ${fmtStamp(nowIso())}${fl?" · Filter: "+fl:""}`,[`${rows.length} trainings`]);
   const hx=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
   const CLS={none:[[234,238,232],[123,132,125]],draft:[[255,242,204],[138,91,0]],sub:[[226,236,246],[31,79,122]],ok:[[223,243,231],[30,122,70]],bad:[[252,224,224],[156,0,6]]};
   const planCls=c=>WF[c]?.[1]||"none", planLbl=c=>WF[c]?.[0]||"";
@@ -2215,31 +2215,36 @@ function reportPdf(y,type,fo){
     const mi=+f.month-1,rs=rows.filter(r=>(r.t.date||"").slice(5,7)===f.month).sort((a,b)=>(a.t.date+a.t.start).localeCompare(b.t.date+b.t.start)),mname=`${MONL[mi]} ${y}`;
     /* month summary tags */
     const mc={};rs.forEach(r=>mc[r.g.key]=(mc[r.g.key]||0)+1);
-    doc.setFont(PF,"bold");doc.setFontSize(13);doc.setTextColor(...INKC);doc.text(mname,M,yy+4);
-    {const kc=rCounts(rs),dueN=(kc.due||0)+(kc.overdue||0);pillsRight(M+CW,yy-6,[[`${rs.length} trainings`,CLS.sub],[`${kc.held||0} held`,CLS.ok],[`${kc.upcoming||0} upcoming`,CLS.sub],[`${dueN} report due`,dueN?CLS.bad:CLS.none],[`${kc.unfulfilled||0} unfulfilled`,kc.unfulfilled?CLS.bad:CLS.none]])}
+    /* slim heading so the calendar can use most of the page */
+    doc.setFillColor(...BRAND);doc.rect(0,0,W,6,"F");
+    doc.setFont(PF,"bold");doc.setFontSize(7.5);doc.setTextColor(185,145,60);doc.text("TABERNACLE OF WORSHIP · MINISTRY TRAINING",M,yy+4);
+    doc.setFontSize(17);doc.setTextColor(...BRAND);doc.text(`${mname} · Training Calendar`,M,yy+22);
+    doc.setFont(PF,"normal");doc.setFontSize(7.5);doc.setTextColor(...MUTE);doc.text(pdfSafe(`Generated ${fmtStamp(nowIso())}${fl&&fl!==MONL[mi]?" · Filter: "+fl:""}`),M+CW,yy+22,{align:"right"});yy+=20;
+    {const kc=rCounts(rs),dueN=(kc.due||0)+(kc.overdue||0);pillsRight(M+CW,yy-24,[[`${rs.length} trainings`,CLS.sub],[`${kc.held||0} held`,CLS.ok],[`${kc.upcoming||0} upcoming`,CLS.sub],[`${dueN} report due`,dueN?CLS.bad:CLS.none],[`${kc.unfulfilled||0} unfulfilled`,kc.unfulfilled?CLS.bad:CLS.none]])}
     yy+=12;
     const mp=orderedMinGroups(false).filter(g=>mc[g.key]).map(g=>{const [bg,fg]=mColor(g.mkey);return [`${g.name} ${mc[g.key]}`,[hx(bg),hx(fg)]]});if(mp.length)yy+=pillsLeft(M,yy,mp,M+CW)+8;
     /* the month grid: kept whole on one page; sits under the summary when it fits there, else starts a new page */
     const first=new Date(y,mi,1),days=new Date(y,mi+1,0).getDate(),lead=(first.getDay()+6)%7,weeks=Math.ceil((lead+days)/7),cw=CW/7,hh=16;
     const byDay={};rs.filter(r=>r.t.date).forEach(r=>{(byDay[+r.t.date.slice(8,10)]=byDay[+r.t.date.slice(8,10)]||[]).push(r)});
     const chipLines=(r,fs,withCourse)=>{doc.setFontSize(fs);const k=r.t.unit||r.g.mkey,w=cw-16;const out=[[pdfSafe(timeTxt(r.t)),"bold"],...doc.splitTextToSize(pdfSafe(`${kName(k)} #${r.i+1}`),w).map(l=>[l,"bold"])];if(withCourse&&courseLabel(k,r.t))doc.splitTextToSize(pdfSafe(courseLabel(k,r.t)),w).forEach(l=>out.push([l,"normal"]));const c=CM.m.get(r.t);if(c)out.push([c.state==="open"?"Clash - resolve":"Clash accepted","bold"]);return out};
-    const rowsFor=(fs,withC)=>{const out=[];for(let w=0;w<weeks;w++){let mx=32;for(let c=0;c<7;c++){const d=w*7+c-lead+1;if(d<1||d>days)continue;const h=16+(byDay[d]||[]).reduce((a,r)=>a+chipLines(r,fs,withC).length*fs*1.2+7,0);mx=Math.max(mx,h)}out.push(mx)}return out};
+    const rowsFor=(fs,withC)=>{const out=[];for(let w=0;w<weeks;w++){let mx=32;for(let c=0;c<7;c++){const d=w*7+c-lead+1;if(d<1||d>days)continue;const h=10+Math.max(8,fs+1)+(byDay[d]||[]).reduce((a,r)=>a+chipLines(r,fs,withC).length*fs*1.2+7,0);mx=Math.max(mx,h)}out.push(mx)}return out};
     const sum=a=>a.reduce((x,v)=>x+v,0);
-    let fs=7.4,withC=true,rowH=rowsFor(fs,withC),avail=BOT-(yy+28)-hh-30;
-    for(const t of [7,6.6,6.3]){if(sum(rowH)<=avail)break;fs=t;rowH=rowsFor(fs,withC)}
+    /* biggest text that still fits the rest of the page */
+    let fs=10.5,withC=true,rowH=rowsFor(fs,withC),avail=BOT-(yy+2)-hh-26;
+    for(const t of [10,9.5,9,8.5,8,7.6,7.2,6.8,6.4]){if(sum(rowH)<=avail)break;fs=t;rowH=rowsFor(fs,withC)}
     if(sum(rowH)>avail){doc.addPage();yy=TOP;fs=7.4;avail=BOT-(yy+22)-hh-18;
       for(let tries=0;tries<8;tries++){rowH=rowsFor(fs,withC);if(sum(rowH)<=avail)break;if(withC&&fs<=6.6)withC=false;else fs-=0.4}}
-    else yy+=6;
-    doc.setFont(PF,"bold");doc.setFontSize(13);doc.setTextColor(...BRAND);doc.text(`${mname} · Training Calendar`,M,yy+6);yy+=16;
-    {const tot=sum(rowH),left=BOT-yy-hh-18;if(tot<left){const extra=(left-tot)/weeks;rowH=rowH.map(h=>Math.min(h+extra,h+40))}}
-    doc.setFillColor(...SOFTC);doc.rect(M,yy,CW,hh,"F");["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].forEach((d,c)=>{doc.setFont(PF,"bold");doc.setFontSize(7);doc.setTextColor(...MUTE);doc.text(d.toUpperCase(),M+c*cw+6,yy+11)});
+    else yy+=2;
+    if(doc.getNumberOfPages()>1){doc.setFont(PF,"bold");doc.setFontSize(13);doc.setTextColor(...BRAND);doc.text(`${mname} · Training Calendar`,M,yy+6);yy+=16}
+    {const tot=sum(rowH),left=BOT-yy-hh-20;if(tot<left){const extra=(left-tot)/weeks;rowH=rowH.map(h=>h+extra)}}
+    doc.setFillColor(...SOFTC);doc.rect(M,yy,CW,hh,"F");["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].forEach((d,c)=>{doc.setFont(PF,"bold");doc.setFontSize(8);doc.setTextColor(...MUTE);doc.text(d.toUpperCase(),M+c*cw+6,yy+11)});
     let gy=yy+hh;const td=today();
     for(let w=0;w<weeks;w++){for(let c=0;c<7;c++){const d=w*7+c-lead+1,x=M+c*cw;
         if(d<1||d>days){doc.setFillColor(250,251,249);doc.rect(x,gy,cw,rowH[w],"F")}else if(c>=5){doc.setFillColor(252,252,250);doc.rect(x,gy,cw,rowH[w],"F")}
         doc.setDrawColor(...LINEC);doc.setLineWidth(.5);doc.rect(x,gy,cw,rowH[w],"S");if(d<1||d>days)continue;
         const ds=`${y}-${f.month}-${String(d).padStart(2,"0")}`;if(ds===td){doc.setDrawColor(217,180,90);doc.setLineWidth(1.4);doc.rect(x+1,gy+1,cw-2,rowH[w]-2,"S")}
-        doc.setFont(PF,"bold");doc.setFontSize(8);doc.setTextColor(...INKC);doc.text(String(d),x+5,gy+11);
-        let cy=gy+15;(byDay[d]||[]).sort((a,b)=>(a.t.start||"").localeCompare(b.t.start||"")).forEach(r=>{const k=r.t.unit||r.g.mkey,ls=chipLines(r,fs,withC),h=ls.length*fs*1.2+4,c2=CM.m.get(r.t),open=c2?.state==="open";
+        doc.setFont(PF,"bold");doc.setFontSize(Math.max(8,fs+1));doc.setTextColor(...INKC);doc.text(String(d),x+5,gy+5+Math.max(8,fs+1)*.85);
+        let cy=gy+9+Math.max(8,fs+1);(byDay[d]||[]).sort((a,b)=>(a.t.start||"").localeCompare(b.t.start||"")).forEach(r=>{const k=r.t.unit||r.g.mkey,ls=chipLines(r,fs,withC),h=ls.length*fs*1.2+4,c2=CM.m.get(r.t),open=c2?.state==="open";
           doc.setFillColor(...(open?[252,224,224]:[255,255,255]));doc.setDrawColor(...(open?[233,163,163]:c2?[158,211,178]:LINEC));doc.setLineWidth(.6);if(!isLive(r.code))doc.setLineDashPattern([2,1.5],0);doc.roundedRect(x+3,cy,cw-6,h,2.5,2.5,"FD");doc.setLineDashPattern([],0);
           doc.setFillColor(...(open?[156,0,6]:hx(laneColor(k))));doc.rect(x+3,cy+.5,2.4,h-1,"F");
           let ly=cy+fs+0.6;ls.forEach(([t,st],j)=>{doc.setFont(PF,st);doc.setFontSize(fs);const isFlag=j===ls.length-1&&c2;doc.setTextColor(...(isFlag?(open?[156,0,6]:[30,122,70]):st==="normal"?MUTE:INKC));doc.text(t,x+8,ly);ly+=fs*1.2});cy+=h+3})}
