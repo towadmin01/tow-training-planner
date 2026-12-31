@@ -203,6 +203,7 @@ select:disabled{cursor:default;background-image:none;padding-right:9px}
   .mnav select{border:0;appearance:none;-webkit-appearance:none;font-size:18px;padding:0;background:none}
   .mday,.cchip,tr,.conf{break-inside:avoid}.card:has(.mgrid){break-inside:avoid;page-break-inside:avoid;order:-1}.pagehead{order:-3}.mnav{order:-2}details.sec[data-sec="schedule"]{order:0;break-before:page;page-break-before:always}details.sec[data-sec="clashes"]{order:1}details.sec>summary{padding-top:6px!important;padding-bottom:6px!important}.conf{padding:8px 12px!important}.conf h3{font-size:13px!important}.conf .who{margin:4px 0!important;gap:3px!important}.crow{font-size:11px!important}.fix{padding:4px 9px!important;font-size:11px!important}details.sec[data-sec="schedule"] td,details.sec[data-sec="schedule"] th{padding-top:3px!important;padding-bottom:3px!important;font-size:10.5px!important}.mgrid{display:grid!important;grid-template-columns:repeat(7,minmax(0,1fr))!important;border:1px solid #DDE2DC!important}.mhd,.mday.out,.mday.none{display:flex!important}.mhd{display:block!important}.mday{min-height:88px!important;padding:2px 3px!important;gap:2px!important;border-radius:0!important;margin:0!important;border-width:0 1px 1px 0!important}.mdn span{display:none!important}.cchip{font-size:10px!important;padding:1px 4px!important;line-height:1.2!important}.mdn{font-size:10px!important}.pagehead h1,.pagehead h2{margin:0;font-size:16px}.mnav{padding:6px 10px!important}.pagehead p,.conf .btn{display:none!important}
   details.sec>summary::-webkit-details-marker{display:none}details.sec>summary{break-after:avoid;page-break-after:avoid}}
+.mtitle{display:flex;align-items:baseline;gap:10px;background:#0E4B4F;color:#fff;border-radius:10px 10px 0 0;padding:10px 16px;border-bottom:4px solid #D9B45A;font-size:22px;letter-spacing:.02em}.mtitle b{font-size:26px;text-transform:uppercase;font-weight:800}.mtitle span{margin-left:auto;font-size:12px;opacity:.85}.mtitle+.mgrid{border-top-left-radius:0;border-top-right-radius:0}
 .mnav{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.mnav select{width:auto;margin:0;font-weight:700}
 .mgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .mhd{background:var(--soft);font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;padding:6px 8px;border-bottom:1px solid var(--line)}
@@ -1661,7 +1662,7 @@ function renderCalendar(){
       cells+=`<div class="mday ${es.length?"has":"none"} ${ds===td?"today":""} ${dow===0||dow===6?"we":""}"><div class="mdn"><b>${d}</b><span>${DOW[dow]}</span></div>${es.map(e=>{const c=cmap.get(e.t),code=wf(e.p,S.reviews[e.id]);
         return `<button type="button" class="cchip ${c?.state==="open"?"cl":c?.state==="accepted"?"ca":""} ${isLive(code)?"":"dr"}" style="--c:${laneColor(e.k)}" ${c?.state==="open"?`data-clash="${esc(e.key)}"`:`data-copen="${esc(e.id)}|${e.i}"`} title="${esc(kName(e.k)+" #"+(e.i+1)+" · "+timeTxt(e.t)+" · "+(courseLabel(e.k,e.t)||"")+" · "+(WF[code]?.[0]||""))}"><span class="ct">${esc(timeTxt(e.t))}</span><span class="cn">${esc(kName(e.k))} #${e.i+1}</span><span class="cc">${esc(courseLabel(e.k,e.t)||"")}</span>${c?.state==="open"?`<span class="cf">Clash · resolve</span>`:c?.state==="accepted"?`<span class="cf ok">Clash accepted</span>`:""}</button>`}).join("")}</div>`}
     const tail=(7-(lead+days)%7)%7;for(let b=0;b<tail;b++)cells+=`<div class="mday out"></div>`;
-    return `<div class="mgrid">${["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(d=>`<div class="mhd">${d}</div>`).join("")}${cells}</div>${entries.length?"":`<div class="empty">No trainings in ${MONL[CM]} ${y}.</div>`}`})();
+    return `<div class="mtitle"><b>${MONL[CM]}</b> ${y}<span>${entries.length} training${entries.length===1?"":"s"}</span></div><div class="mgrid">${["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(d=>`<div class="mhd">${d}</div>`).join("")}${cells}</div>${entries.length?"":`<div class="empty">No trainings in ${MONL[CM]} ${y}.</div>`}`})();
   const mins=new Set(entries.map(e=>baseOf(unitParts(e.k)[0]))),nOpen=entries.filter(e=>cmap.get(e.t)?.state==="open").length,nAcc=entries.filter(e=>cmap.get(e.t)?.state==="accepted").length,nApp=entries.filter(e=>wf(e.p,S.reviews[e.id])==="approved").length;
   v.innerHTML=pageHead(`${y} Training Calendar`,`Pick a month to see every ministry's trainings day by day. Tap a training to open its plan; tap a red one to fix the clash.`)+
   `<div class="card mnav"><button class="btn small" type="button" id="cm-prev" aria-label="Previous month" ${CM===0?"disabled":""}>‹</button><select id="cm-sel" aria-label="Month">${MONL.map((n,i)=>`<option value="${i}" ${CM===i?"selected":""}>${n} ${y}</option>`).join("")}<option value="all" ${CM==="all"?"selected":""}>Whole year</option></select><button class="btn small" type="button" id="cm-next" aria-label="Next month" ${CM===11||CM==="all"?"disabled":""}>›</button>
@@ -2223,13 +2224,14 @@ function reportPdf(y,type,fo){
     const mi=+MM-1,rs=rows.filter(r=>(r.t.date||"").slice(5,7)===MM).sort((a,b)=>(a.t.date+a.t.start).localeCompare(b.t.date+b.t.start)),mname=`${MONL[mi]} ${y}`;
     /* month summary tags */
     const mc={};rs.forEach(r=>mc[r.g.key]=(mc[r.g.key]||0)+1);
-    /* slim heading so the calendar can use most of the page */
+    /* slim heading so the calendar can use most of the page; the month sits in a bold band */
     doc.setFillColor(...BRAND);doc.rect(0,0,W,6,"F");
-    doc.setFont(PF,"bold");doc.setFontSize(7.5);doc.setTextColor(185,145,60);doc.text("TABERNACLE OF WORSHIP · MINISTRY TRAINING",M,yy+4);
-    doc.setFontSize(17);doc.setTextColor(...BRAND);doc.text(`${mname} · Training Calendar`,M,yy+22);
-    doc.setFont(PF,"normal");doc.setFontSize(7.5);doc.setTextColor(...MUTE);doc.text(pdfSafe(`Generated ${fmtStamp(nowIso())}${fl&&fl!==MONL[mi]?" · Filter: "+fl:""}`),M+CW,yy+22,{align:"right"});yy+=20;
-    {const kc=rCounts(rs),dueN=(kc.due||0)+(kc.overdue||0);pillsRight(M+CW,yy-24,[[`${rs.length} trainings`,CLS.sub],[`${kc.held||0} held`,CLS.ok],[`${kc.upcoming||0} upcoming`,CLS.sub],[`${dueN} report due`,dueN?CLS.bad:CLS.none],[`${kc.unfulfilled||0} unfulfilled`,kc.unfulfilled?CLS.bad:CLS.none]])}
-    yy+=12;
+    doc.setFont(PF,"bold");doc.setFontSize(7.5);doc.setTextColor(185,145,60);doc.text("TABERNACLE OF WORSHIP · MINISTRY TRAINING CALENDAR",M,yy+4);
+    doc.setFont(PF,"normal");doc.setFontSize(7.5);doc.setTextColor(...MUTE);doc.text(pdfSafe(`Generated ${fmtStamp(nowIso())}${fl&&fl!==MONL[mi]?" · Filter: "+fl:""}`),M+CW,yy+4,{align:"right"});
+    doc.setFillColor(...BRAND);doc.roundedRect(M,yy+10,CW,34,6,6,"F");doc.setFillColor(217,180,90);doc.rect(M,yy+40,CW,4,"F");doc.setFillColor(...BRAND);doc.rect(M,yy+36,CW,4,"F");
+    doc.setFont(PF,"bold");doc.setFontSize(22);doc.setTextColor(255,255,255);doc.text(`${MONL[mi].toUpperCase()} ${y}`,M+14,yy+35);
+    {const kc=rCounts(rs),dueN=(kc.due||0)+(kc.overdue||0);pillsRight(M+CW-12,yy+20,[[`${rs.length} trainings`,CLS.sub],[`${kc.held||0} held`,CLS.ok],[`${kc.upcoming||0} upcoming`,CLS.sub],[`${dueN} report due`,dueN?CLS.bad:CLS.none],[`${kc.unfulfilled||0} unfulfilled`,kc.unfulfilled?CLS.bad:CLS.none]])}
+    yy+=54;
     const mp=orderedMinGroups(false).filter(g=>mc[g.key]).map(g=>{const [bg,fg]=mColor(g.mkey);return [`${g.name} ${mc[g.key]}`,[hx(bg),hx(fg)]]});if(mp.length)yy+=pillsLeft(M,yy,mp,M+CW)+8;
     /* the month grid: kept whole on one page; sits under the summary when it fits there, else starts a new page */
     const first=new Date(y,mi,1),days=new Date(y,mi+1,0).getDate(),lead=(first.getDay()+6)%7,weeks=Math.ceil((lead+days)/7),cw=CW/7,hh=16;
@@ -2264,7 +2266,7 @@ function reportPdf(y,type,fo){
     {const cols=wset([C_WHEN,C_MIN,C_TR,C_PLAN,C_ST,C_CL,C_ATT],[.15,.16,.25,.14,.13,.1,.07]);
       const tset=new Set(rs.map(r=>r.t)),cg=CM.gs.filter(g=>g.list.some(e=>tset.has(e.t))),clashH=cg.length?24+cg.reduce((a,g)=>a+38+g.list.length*14+g.move.length*18,0):0;
       for(const sc of [1,.9,.8,.72,.65,.6]){doc.addPage();const start=doc.getNumberOfPages();yy=TOP;SC=sc;
-        card(`${mname} · Schedule`,"",[[`${rs.length} training${rs.length===1?"":"s"}`,CLS.none]],rs,cols,null,"No trainings this month.",false,true);
+        card(`${MONL[mi].toUpperCase()} ${y} · Schedule`,"",[[`${rs.length} training${rs.length===1?"":"s"}`,CLS.none]],rs,cols,null,"No trainings this month.",false,true);
         if(doc.getNumberOfPages()===start&&(yy+clashH<=BOT||sc<=.8)||sc===.6)break;while(doc.getNumberOfPages()>=start)doc.deletePage(doc.getNumberOfPages())}
       SC=1}
     yy+=4;
