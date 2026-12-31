@@ -201,8 +201,8 @@ select:disabled{cursor:default;background-image:none;padding-right:9px}
   body{background:#fff!important}header.top,.savebar,.toast,#conn,.noprint,.card:has(#cal-year),#cm-prev,#cm-next,.pillbtn .pill:after{display:none!important}
   main.wrap{max-width:none;padding:0}.card{box-shadow:none!important}
   .mnav select{border:0;appearance:none;-webkit-appearance:none;font-size:18px;padding:0;background:none}
-  .mday,.cchip,tr,.conf{break-inside:avoid}.card:has(.mgrid){break-before:page;break-after:page;break-inside:avoid;page-break-inside:avoid}.mgrid{display:grid!important;grid-template-columns:repeat(7,minmax(0,1fr))!important;border:1px solid #DDE2DC!important}.mhd,.mday.out,.mday.none{display:flex!important}.mhd{display:block!important}.mday{min-height:62px;padding:3px;border-radius:0!important;margin:0!important;border-width:0 1px 1px 0!important}.mdn span{display:none!important}.cchip{font-size:9px;padding:2px 4px}.pagehead p,.conf .btn{display:none!important}
-  details.sec>summary::-webkit-details-marker{display:none}}
+  .mday,.cchip,tr,.conf{break-inside:avoid}.card:has(.mgrid){break-inside:avoid;page-break-inside:avoid;order:-1}.pagehead{order:-3}.mnav{order:-2}details.sec[data-sec="schedule"]{order:0;break-before:page;page-break-before:always}details.sec[data-sec="clashes"]{order:1}details.sec>summary{padding-top:6px!important;padding-bottom:6px!important}.conf{padding:8px 12px!important}.conf h3{font-size:13px!important}.conf .who{margin:4px 0!important;gap:3px!important}.crow{font-size:11px!important}.fix{padding:4px 9px!important;font-size:11px!important}details.sec[data-sec="schedule"] td,details.sec[data-sec="schedule"] th{padding-top:3px!important;padding-bottom:3px!important;font-size:10.5px!important}.mgrid{display:grid!important;grid-template-columns:repeat(7,minmax(0,1fr))!important;border:1px solid #DDE2DC!important}.mhd,.mday.out,.mday.none{display:flex!important}.mhd{display:block!important}.mday{min-height:40px!important;padding:2px 3px!important;gap:2px!important;border-radius:0!important;margin:0!important;border-width:0 1px 1px 0!important}.mdn span{display:none!important}.cchip{font-size:8.5px!important;padding:1px 4px!important;line-height:1.2!important}.mdn{font-size:10px!important}.pagehead h1,.pagehead h2{margin:0;font-size:16px}.mnav{padding:6px 10px!important}.pagehead p,.conf .btn{display:none!important}
+  details.sec>summary::-webkit-details-marker{display:none}details.sec>summary{break-after:avoid;page-break-after:avoid}}
 .mnav{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.mnav select{width:auto;margin:0;font-weight:700}
 .mgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .mhd{background:var(--soft);font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;padding:6px 8px;border-bottom:1px solid var(--line)}
@@ -2153,23 +2153,25 @@ function reportPdf(y,type,fo){
   const ensure=need=>{if(yy+need>BOT&&yy>TOP+10)yy=newPage()};
   /* KPI boxes like the app */
   const c=rCounts(rows),kp=[["Trainings",rows.length],["Held",c.held||0],["Upcoming",c.upcoming||0],["Report due / overdue",(c.due||0)+(c.overdue||0),(c.due||0)+(c.overdue||0)],["Unfulfilled",c.unfulfilled||0,c.unfulfilled]];
-  const bw=(CW-4*8)/5;kp.forEach(([l,v,red],i)=>{const x=M+i*(bw+8);doc.setDrawColor(...LINEC);doc.setLineWidth(.7);doc.setFillColor(255,255,255);doc.roundedRect(x,yy,bw,44,6,6,"FD");doc.setFont(PF,"bold");doc.setFontSize(6.5);doc.setTextColor(...MUTE);doc.text(pdfSafe(l).toUpperCase(),x+10,yy+15);doc.setFontSize(15);doc.setTextColor(...(red?[156,0,6]:INKC));doc.text(String(v),x+10,yy+35)});
-  yy+=60;
+  const MONTHLY=type==="month"&&!!f.month;
+  if(!MONTHLY){  const bw=(CW-4*8)/5;kp.forEach(([l,v,red],i)=>{const x=M+i*(bw+8);doc.setDrawColor(...LINEC);doc.setLineWidth(.7);doc.setFillColor(255,255,255);doc.roundedRect(x,yy,bw,44,6,6,"FD");doc.setFont(PF,"bold");doc.setFontSize(6.5);doc.setTextColor(...MUTE);doc.text(pdfSafe(l).toUpperCase(),x+10,yy+15);doc.setFontSize(15);doc.setTextColor(...(red?[156,0,6]:INKC));doc.text(String(v),x+10,yy+35)});
+  yy+=60;}
   /* table helper: cols = [{h,w,get(r)->{text|lines|pill|tag},align}] */
-  const TRAIN=r=>({lines:[[`#${r.i+1}${r.ln?"  "+r.ln:""}`,"bold",INKC,8],[rCourse(r),"normal",INKC,8],[rTeam(r),"normal",MUTE,7]]});
+  let SC=1;
+  const TRAIN=r=>({lines:[[`#${r.i+1}${r.ln?"  "+r.ln:""}`,"bold",INKC,8*SC],[rCourse(r),"normal",INKC,8*SC],[rTeam(r),"normal",MUTE,7*SC]]});
   const table=(cols,list,opt={})=>{
     const body=list.map(r=>cols.map(c=>c.get(r)));
     doc.autoTable({startY:yy,margin:{left:M+(opt.indent||0),right:M+(opt.indent||0),top:TOP,bottom:H-BOT},theme:"plain",showHead:"everyPage",rowPageBreak:"avoid",
       head:[cols.map(c=>c.h.toUpperCase())],
       body:body.map(rw=>rw.map(v=>v.lines?v.lines.map(l=>pdfSafe(l[0])).join("\n"):v.pill||v.tag?pdfSafe(v.pill||v.tag):pdfSafe(v.text??""))),
       columnStyles:Object.fromEntries(cols.map((c,i)=>[i,{cellWidth:c.w,halign:c.align||"left"}])),
-      styles:{font:PF,fontSize:8,cellPadding:{top:6,bottom:6,left:6,right:6},textColor:INKC,overflow:"linebreak",valign:"top",lineColor:LINEC,lineWidth:{bottom:.5}},
+      styles:{font:PF,fontSize:8*SC,cellPadding:{top:6*SC,bottom:6*SC,left:6,right:6},textColor:INKC,overflow:"linebreak",valign:"top",lineColor:LINEC,lineWidth:{bottom:.5}},
       headStyles:{font:PF,fontStyle:"bold",fontSize:6.6,textColor:MUTE,fillColor:SOFTC,lineWidth:{bottom:.5}},
       didParseCell:d=>{if(d.section!=="body")return;const v=body[d.row.index][d.column.index];
-        if(v.lines){d.cell.styles.textColor=[255,255,255];d.cell.styles.fontSize=8.2}
-        else if(v.pill||v.tag){d.cell.styles.textColor=[255,255,255];d.cell.styles.fontSize=7;doc.setFont(PF,"bold");doc.setFontSize(6.8);v._ls=doc.splitTextToSize(pdfSafe(v.pill||v.tag),cols[d.column.index].w-24);d.cell.text=v._ls;d.cell.styles.minCellHeight=10+v._ls.length*9}
+        if(v.lines){d.cell.styles.textColor=[255,255,255];d.cell.styles.fontSize=8.2*SC}
+        else if(v.pill||v.tag){d.cell.styles.textColor=[255,255,255];d.cell.styles.fontSize=7;doc.setFont(PF,"bold");doc.setFontSize(6.8);v._ls=doc.splitTextToSize(pdfSafe(v.pill||v.tag),cols[d.column.index].w-24);d.cell.text=v._ls;d.cell.styles.minCellHeight=(10+v._ls.length*9)*Math.max(SC,.8)}
         if(v.bold)d.cell.styles.fontStyle="bold";if(v.color)d.cell.styles.textColor=v.color},
-      didDrawCell:d=>{if(d.section!=="body")return;const v=body[d.row.index][d.column.index],x=d.cell.x+6;let y0=d.cell.y+6;
+      didDrawCell:d=>{if(d.section!=="body")return;const v=body[d.row.index][d.column.index],x=d.cell.x+6;let y0=d.cell.y+6*SC;
         if(v.lines){v.lines.forEach(([t,st,col,fs])=>{doc.setFont(PF,st);doc.setFontSize(fs);doc.setTextColor(...col);doc.splitTextToSize(pdfSafe(t),d.cell.width-12).forEach(ln=>{doc.text(ln,x,y0+fs*.85);y0+=fs*1.25})})}
         else if(v.pill||v.tag){const ls=v._ls||[pdfSafe(v.pill||v.tag)];if(ls.length===1)pill(x,y0-1,ls[0],v.colors);else{doc.setFont(PF,"bold");doc.setFontSize(6.8);const w=Math.max(...ls.map(l=>doc.getTextWidth(l)))+12,h=ls.length*9+4;doc.setFillColor(...v.colors[0]);doc.roundedRect(x,y0-1,w,h,6,6,"F");doc.setTextColor(...v.colors[1]);ls.forEach((l,j)=>doc.text(l,x+6,y0+7+j*9))}}}});
     yy=doc.lastAutoTable.finalY;
@@ -2213,29 +2215,23 @@ function reportPdf(y,type,fo){
     const mi=+f.month-1,rs=rows.filter(r=>(r.t.date||"").slice(5,7)===f.month).sort((a,b)=>(a.t.date+a.t.start).localeCompare(b.t.date+b.t.start)),mname=`${MONL[mi]} ${y}`;
     /* month summary tags */
     const mc={};rs.forEach(r=>mc[r.g.key]=(mc[r.g.key]||0)+1);
-    doc.setFont(PF,"bold");doc.setFontSize(13);doc.setTextColor(...INKC);doc.text(mname,M,yy+4);yy+=12;
+    doc.setFont(PF,"bold");doc.setFontSize(13);doc.setTextColor(...INKC);doc.text(mname,M,yy+4);
+    {const kc=rCounts(rs),dueN=(kc.due||0)+(kc.overdue||0);pillsRight(M+CW,yy-6,[[`${rs.length} trainings`,CLS.sub],[`${kc.held||0} held`,CLS.ok],[`${kc.upcoming||0} upcoming`,CLS.sub],[`${dueN} report due`,dueN?CLS.bad:CLS.none],[`${kc.unfulfilled||0} unfulfilled`,kc.unfulfilled?CLS.bad:CLS.none]])}
+    yy+=12;
     const mp=orderedMinGroups(false).filter(g=>mc[g.key]).map(g=>{const [bg,fg]=mColor(g.mkey);return [`${g.name} ${mc[g.key]}`,[hx(bg),hx(fg)]]});if(mp.length)yy+=pillsLeft(M,yy,mp,M+CW)+8;
-    /* clashes, one compact card each */
-    const ts=new Set(rs.map(r=>r.t)),gs=CM.gs.filter(g=>g.list.some(e=>ts.has(e.t)));
-    if(gs.length){ensure(40);doc.setFont(PF,"bold");doc.setFontSize(11);doc.setTextColor(156,0,6);doc.text(`Clashes to resolve (${gs.length})`,M,yy+8);yy+=16;
-      gs.forEach(g=>{const lines=g.list.map(e=>({mv:!g.keep.has(e.key),t:`${kName(e.k)} #${e.i+1}  ·  ${timeTxt(e.t)}${courseLabel(e.k,e.t)?"  ·  "+courseLabel(e.k,e.t):""}`,ppl:(e.why||[]).filter(w=>w.r.kind==="people").map(w=>`Same people as ${kName(w.other.k)}: ${w.r.names.join(", ")}`).join("; ")}));
-        const fixes=g.move.map(e=>e.slot?`Proposed: move ${kName(e.k)} #${e.i+1} to ${e.slot.sameDay?`${fmtTime(e.slot.start)}–${fmtTime(e.slot.end)} the same day`:slotTxt(e.slot)}.`:`No free slot near this date for ${kName(e.k)} #${e.i+1}; agree a new time with the other lead.`);
-        const h=26+lines.reduce((a,l)=>a+(l.ppl?24:14),0)+fixes.length*18+4;ensure(h+8);const sy=yy;
-        doc.setDrawColor(...LINEC);doc.setLineWidth(.7);doc.roundedRect(M,sy,CW,h,6,6,"S");doc.setFillColor(156,0,6);doc.rect(M,sy+3,3,h-6,"F");
-        doc.setFont(PF,"bold");doc.setFontSize(10);doc.setTextColor(...INKC);doc.text(pdfSafe(`${fmtDate(g.list[0].t.date)} ${y}`),M+14,sy+16);pillsRight(M+CW-10,sy+7,[["Clash",CLS.bad]]);let cy=sy+26;
-        lines.forEach(l=>{pill(M+14,cy-1,l.mv?"Move":"Keeps slot",l.mv?CLS.bad:CLS.ok);doc.setFont(PF,"normal");doc.setFontSize(8.5);doc.setTextColor(...INKC);doc.text(pdfSafe(l.t),M+80,cy+8);cy+=14;if(l.ppl){doc.setFontSize(7.8);doc.setTextColor(156,0,6);doc.text(pdfSafe(l.ppl),M+80,cy+6);cy+=10}});
-        fixes.forEach(t=>{doc.setFillColor(223,243,231);doc.roundedRect(M+14,cy,CW-28,15,4,4,"F");doc.setFont(PF,"bold");doc.setFontSize(8.2);doc.setTextColor(30,122,70);doc.text(pdfSafe(t),M+22,cy+10.5);cy+=18});
-        yy=sy+h+8});}
-    else if(rs.length){ensure(24);pill(M,yy,"No clashes this month",CLS.ok);yy+=22}
-    /* the month grid: always one whole page */
-    doc.addPage();yy=TOP;doc.setFont(PF,"bold");doc.setFontSize(13);doc.setTextColor(...BRAND);doc.text(`${mname} · Training Calendar`,M,yy+6);yy+=16;
-    const first=new Date(y,mi,1),days=new Date(y,mi+1,0).getDate(),lead=(first.getDay()+6)%7,weeks=Math.ceil((lead+days)/7),cw=CW/7,hh=16,avail=BOT-yy-hh-18;
+    /* the month grid: kept whole on one page; sits under the summary when it fits there, else starts a new page */
+    const first=new Date(y,mi,1),days=new Date(y,mi+1,0).getDate(),lead=(first.getDay()+6)%7,weeks=Math.ceil((lead+days)/7),cw=CW/7,hh=16;
     const byDay={};rs.filter(r=>r.t.date).forEach(r=>{(byDay[+r.t.date.slice(8,10)]=byDay[+r.t.date.slice(8,10)]||[]).push(r)});
     const chipLines=(r,fs,withCourse)=>{doc.setFontSize(fs);const k=r.t.unit||r.g.mkey,w=cw-16;const out=[[pdfSafe(timeTxt(r.t)),"bold"],...doc.splitTextToSize(pdfSafe(`${kName(k)} #${r.i+1}`),w).map(l=>[l,"bold"])];if(withCourse&&courseLabel(k,r.t))doc.splitTextToSize(pdfSafe(courseLabel(k,r.t)),w).forEach(l=>out.push([l,"normal"]));const c=CM.m.get(r.t);if(c)out.push([c.state==="open"?"Clash - resolve":"Clash accepted","bold"]);return out};
-    let fs=7.4,withC=true,rowH=[];
-    for(let tries=0;tries<8;tries++){rowH=[];for(let w=0;w<weeks;w++){let mx=40;for(let c=0;c<7;c++){const d=w*7+c-lead+1;if(d<1||d>days)continue;const h=16+(byDay[d]||[]).reduce((a,r)=>a+chipLines(r,fs,withC).length*fs*1.2+7,0);mx=Math.max(mx,h)}rowH.push(mx)}
-      if(rowH.reduce((a,b)=>a+b,0)<=avail)break;if(withC&&fs<=6.6)withC=false;else fs-=0.4}
-    const tot=rowH.reduce((a,b)=>a+b,0);if(tot<avail){const extra=(avail-tot)/weeks;rowH=rowH.map(h=>Math.min(h+extra,h+40))}
+    const rowsFor=(fs,withC)=>{const out=[];for(let w=0;w<weeks;w++){let mx=32;for(let c=0;c<7;c++){const d=w*7+c-lead+1;if(d<1||d>days)continue;const h=16+(byDay[d]||[]).reduce((a,r)=>a+chipLines(r,fs,withC).length*fs*1.2+7,0);mx=Math.max(mx,h)}out.push(mx)}return out};
+    const sum=a=>a.reduce((x,v)=>x+v,0);
+    let fs=7.4,withC=true,rowH=rowsFor(fs,withC),avail=BOT-(yy+28)-hh-30;
+    for(const t of [7,6.6,6.3]){if(sum(rowH)<=avail)break;fs=t;rowH=rowsFor(fs,withC)}
+    if(sum(rowH)>avail){doc.addPage();yy=TOP;fs=7.4;avail=BOT-(yy+22)-hh-18;
+      for(let tries=0;tries<8;tries++){rowH=rowsFor(fs,withC);if(sum(rowH)<=avail)break;if(withC&&fs<=6.6)withC=false;else fs-=0.4}}
+    else yy+=6;
+    doc.setFont(PF,"bold");doc.setFontSize(13);doc.setTextColor(...BRAND);doc.text(`${mname} · Training Calendar`,M,yy+6);yy+=16;
+    {const tot=sum(rowH),left=BOT-yy-hh-18;if(tot<left){const extra=(left-tot)/weeks;rowH=rowH.map(h=>Math.min(h+extra,h+40))}}
     doc.setFillColor(...SOFTC);doc.rect(M,yy,CW,hh,"F");["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].forEach((d,c)=>{doc.setFont(PF,"bold");doc.setFontSize(7);doc.setTextColor(...MUTE);doc.text(d.toUpperCase(),M+c*cw+6,yy+11)});
     let gy=yy+hh;const td=today();
     for(let w=0;w<weeks;w++){for(let c=0;c<7;c++){const d=w*7+c-lead+1,x=M+c*cw;
@@ -2250,10 +2246,28 @@ function reportPdf(y,type,fo){
       gy+=rowH[w]}
     /* legend */
     let lx=M;gy+=8;[["Clash to resolve",[252,224,224],[156,0,6],false],["Clash accepted",[255,255,255],[30,122,70],false],["Not approved yet",[255,255,255],MUTE,true]].forEach(([t,bg,bd,dash])=>{doc.setFillColor(...bg);doc.setDrawColor(...bd);doc.setLineWidth(.7);if(dash)doc.setLineDashPattern([2,1.5],0);doc.roundedRect(lx,gy,12,8,2,2,"FD");doc.setLineDashPattern([],0);doc.setFont(PF,"normal");doc.setFontSize(7.5);doc.setTextColor(...MUTE);doc.text(t,lx+16,gy+7);lx+=doc.getTextWidth(t)+34});
-    if(!withC){doc.text("Course names are in the schedule on the next page.",M+CW,gy+7,{align:"right"})}
-    /* the schedule, in date order */
-    doc.addPage();yy=TOP;
-    card(`${mname} · Schedule`,"",[[`${rs.length} training${rs.length===1?"":"s"}`,CLS.none]],rs,wset([C_WHEN,C_MIN,C_TR,C_PLAN,C_ST,C_CL,C_ATT],[.15,.16,.25,.14,.13,.1,.07]),null,"No trainings this month.",false,true);
+    if(!withC){doc.text("Course names are in the schedule below.",M+CW,gy+7,{align:"right"})}
+    /* the schedule on one page of its own: shrink the table until it fits */
+    {const cols=wset([C_WHEN,C_MIN,C_TR,C_PLAN,C_ST,C_CL,C_ATT],[.15,.16,.25,.14,.13,.1,.07]);
+      const tset=new Set(rs.map(r=>r.t)),cg=CM.gs.filter(g=>g.list.some(e=>tset.has(e.t))),clashH=cg.length?24+cg.reduce((a,g)=>a+38+g.list.length*14+g.move.length*18,0):0;
+      for(const sc of [1,.9,.8,.72,.65,.6]){doc.addPage();const start=doc.getNumberOfPages();yy=TOP;SC=sc;
+        card(`${mname} · Schedule`,"",[[`${rs.length} training${rs.length===1?"":"s"}`,CLS.none]],rs,cols,null,"No trainings this month.",false,true);
+        if(doc.getNumberOfPages()===start&&(yy+clashH<=BOT||sc<=.8)||sc===.6)break;while(doc.getNumberOfPages()>=start)doc.deletePage(doc.getNumberOfPages())}
+      SC=1}
+    yy+=4;
+    /* clashes, one compact card each */
+    const ts=new Set(rs.map(r=>r.t)),gs=CM.gs.filter(g=>g.list.some(e=>ts.has(e.t)));
+    if(gs.length){ensure(80);doc.setFont(PF,"bold");doc.setFontSize(11);doc.setTextColor(156,0,6);doc.text(`Clashes to resolve (${gs.length})`,M,yy+8);yy+=16;
+      gs.forEach(g=>{const lines=g.list.map(e=>({mv:!g.keep.has(e.key),t:`${kName(e.k)} #${e.i+1}  ·  ${timeTxt(e.t)}${courseLabel(e.k,e.t)?"  ·  "+courseLabel(e.k,e.t):""}`,ppl:(e.why||[]).filter(w=>w.r.kind==="people").map(w=>`Same people as ${kName(w.other.k)}: ${w.r.names.join(", ")}`).join("; ")}));
+        const fixes=g.move.map(e=>e.slot?`Proposed: move ${kName(e.k)} #${e.i+1} to ${e.slot.sameDay?`${fmtTime(e.slot.start)}–${fmtTime(e.slot.end)} the same day`:slotTxt(e.slot)}.`:`No free slot near this date for ${kName(e.k)} #${e.i+1}; agree a new time with the other lead.`);
+        const h=26+lines.reduce((a,l)=>a+(l.ppl?24:14),0)+fixes.length*18+4;ensure(h+8);const sy=yy;
+        doc.setDrawColor(...LINEC);doc.setLineWidth(.7);doc.roundedRect(M,sy,CW,h,6,6,"S");doc.setFillColor(156,0,6);doc.rect(M,sy+3,3,h-6,"F");
+        doc.setFont(PF,"bold");doc.setFontSize(10);doc.setTextColor(...INKC);doc.text(pdfSafe(`${fmtDate(g.list[0].t.date)} ${y}`),M+14,sy+16);pillsRight(M+CW-10,sy+7,[["Clash",CLS.bad]]);let cy=sy+26;
+        lines.forEach(l=>{pill(M+14,cy-1,l.mv?"Move":"Keeps slot",l.mv?CLS.bad:CLS.ok);doc.setFont(PF,"normal");doc.setFontSize(8.5);doc.setTextColor(...INKC);doc.text(pdfSafe(l.t),M+80,cy+8);cy+=14;if(l.ppl){doc.setFontSize(7.8);doc.setTextColor(156,0,6);doc.text(pdfSafe(l.ppl),M+80,cy+6);cy+=10}});
+        fixes.forEach(t=>{doc.setFillColor(223,243,231);doc.roundedRect(M+14,cy,CW-28,15,4,4,"F");doc.setFont(PF,"bold");doc.setFontSize(8.2);doc.setTextColor(30,122,70);doc.text(pdfSafe(t),M+22,cy+10.5);cy+=18});
+        yy=sy+h+8});}
+    else if(rs.length){ensure(24);pill(M,yy,"No clashes this month",CLS.ok);yy+=22}
+
   }
   if(type==="month"&&!f.month){
     const cols=wset([C_WHEN,C_MIN,C_TR,C_PLAN,C_ST,C_CL,C_ATT],[.15,.16,.25,.14,.13,.1,.07]);
